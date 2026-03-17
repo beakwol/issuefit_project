@@ -135,8 +135,8 @@ class PoliticalClassifier:
         self.model, self.tokenizer, self.config, self.reverse_label_mapping = \
             self._load_model(model_dir)
         
-        # 라벨 매핑
-        self.label_names = {0: 'progressive', 1: 'conservative', 2: 'neutral'}
+        # 라벨 매핑: config/노트북 기준 0:진보, 1:중립, 2:보수 → 영문 키
+        self.label_names = self._build_label_names(self.config)
     
     def _load_model(self, model_dir):
         """모델 로드 (자동 형식 감지)"""
@@ -227,6 +227,18 @@ class PoliticalClassifier:
             normalized['USE_TITLE'] = True
         
         return normalized
+    
+    def _build_label_names(self, config):
+        """config['label_names'] 한글(진보/중립/보수) → 영문 키(progressive/neutral/conservative) 매핑."""
+        kr_to_en = {'진보': 'progressive', '중립': 'neutral', '보수': 'conservative'}
+        if config.get('label_names'):
+            raw = config['label_names']
+            # raw 키는 문자열일 수 있음 ("0", "1", "2")
+            return {
+                int(k): kr_to_en.get(str(v).strip(), 'unknown')
+                for k, v in raw.items()
+            }
+        return {0: 'progressive', 1: 'neutral', 2: 'conservative'}
     
     def _detect_model_type(self, state_dict):
         """state_dict를 분석하여 모델 타입 감지"""

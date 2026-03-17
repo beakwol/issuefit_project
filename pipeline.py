@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # 모듈 임포트
-from modules.clawler_ver2 import PoliticsNewsCrawler
+from modules.crawler_ver2 import PoliticsNewsCrawler
 from modules.classifier import PoliticalClassifier
 from modules.summarizer import PoliticalNewsSummarizer
 from modules.clusterer import cluster_news_articles
@@ -47,7 +47,7 @@ def create_directories():
 
 def step1_crawling(keywords, max_per_keyword=100, all_sources=False, balanced_crawl=True):
     """
-    Step 1: 크롤링 (clawler_ver2 - 진보/중도/보수 11곳 균형 수집)
+    Step 1: 크롤링 (crawler_ver2 - 진보/중도/보수 11곳 균형 수집)
     
     Args:
         keywords: 검색 키워드 리스트
@@ -56,7 +56,7 @@ def step1_crawling(keywords, max_per_keyword=100, all_sources=False, balanced_cr
     """
     print("\n" + "="*70)
     mode = "균형(진보/중도/보수 11곳)" if balanced_crawl else ("전체 언론사" if all_sources else "주요 언론사")
-    print("1️⃣ 크롤링 단계 (clawler_ver2) - " + mode)
+    print("1️⃣ 크롤링 단계 (crawler_ver2) - " + mode)
     print("="*70)
     
     client_id = os.getenv('NAVER_CLIENT_ID')
@@ -86,7 +86,7 @@ def step1_crawling(keywords, max_per_keyword=100, all_sources=False, balanced_cr
                     "content": a.get("content") or "",
                     "url": a.get("url") or "",
                     "published_at": a.get("pubDate") or a.get("published_at", ""),
-                    "thumbnail": None,
+                    "thumbnail": a.get("thumbnail"),
                     "source": a.get("source"),
                     "media_stance": a.get("media_stance"),
                 })
@@ -127,7 +127,7 @@ def step1_crawling(keywords, max_per_keyword=100, all_sources=False, balanced_cr
                         "content": a.get("content") or "",
                         "url": a.get("url") or "",
                         "published_at": a.get("pubDate") or a.get("published_at", ""),
-                        "thumbnail": None,
+                        "thumbnail": a.get("thumbnail"),
                         "source": a.get("source"),
                         "media_stance": a.get("media_stance"),
                     })
@@ -319,7 +319,7 @@ def main():
     args = parser.parse_args()
     
     # 디렉토리 생성
-    print("\\n📁 디렉토리 생성")
+    print("\n📁 디렉토리 생성")
     create_directories()
     
     # 실행할 단계 파싱
@@ -328,7 +328,7 @@ def main():
     else:
         steps = args.steps.split(',')
     
-    print(f"\\n🚀 실행 단계: {', '.join(steps)}")
+    print(f"\n🚀 실행 단계: {', '.join(steps)}")
     
     # 파일 경로 추적
     crawled_file = 'data/1_crawled/news.jsonl'
@@ -344,11 +344,11 @@ def main():
                 all_sources=args.all_sources,
                 balanced_crawl=not args.all_sources and not args.no_balanced
             )
-            print(f"\\n✅ Step 1 완료: {crawled_file}")
+            print(f"\n✅ Step 1 완료: {crawled_file}")
         
         if '2' in steps:
             clustered_file = step2_clustering(crawled_file)
-            print(f"\\n✅ Step 2 완료: {clustered_file}")
+            print(f"\n✅ Step 2 완료: {clustered_file}")
         
         if '3' in steps:
             classified_file = step3_classification(
@@ -358,7 +358,7 @@ def main():
                 args.batch_size,
                 mock=args.mock_classify
             )
-            print(f"\\n✅ Step 3 완료: {classified_file}")
+            print(f"\n✅ Step 3 완료: {classified_file}")
         
         if '4' in steps:
             if args.skip_summarize:
@@ -377,16 +377,16 @@ def main():
                 os.makedirs(os.path.dirname(summarized_file), exist_ok=True)
                 with open(summarized_file, 'w', encoding='utf-8') as f:
                     json.dump(summaries, f, ensure_ascii=False, indent=2)
-                print(f"\\n✅ Step 4 건너뜀 (플레이스홀더 생성): {summarized_file}")
+                print(f"\n✅ Step 4 건너뜀 (플레이스홀더 생성): {summarized_file}")
             else:
                 summarized_file = step4_summarization(classified_file, args.ollama_model)
-                print(f"\\n✅ Step 4 완료: {summarized_file}")
+                print(f"\n✅ Step 4 완료: {summarized_file}")
         
         # 최종 결과
-        print("\\n" + "="*70)
+        print("\n" + "="*70)
         print("🎉 파이프라인 완료!")
         print("="*70)
-        print("\\n📁 생성된 파일:")
+        print("\n📁 생성된 파일:")
         if '1' in steps:
             print(f"   1️⃣ {crawled_file}")
         if '2' in steps:
@@ -396,11 +396,11 @@ def main():
         if '4' in steps:
             print(f"   4️⃣ {summarized_file}")
         
-        print("\\n🎨 UI 실행:")
+        print("\n🎨 UI 실행:")
         print("   streamlit run app.py")
         
     except Exception as e:
-        print(f"\\n❌ 오류 발생: {str(e)}")
+        print(f"\n❌ 오류 발생: {str(e)}")
         import traceback
         traceback.print_exc()
         sys.exit(1)

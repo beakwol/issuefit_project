@@ -705,8 +705,8 @@ def show_info():
     
     ### 📁 필요한 파일
     
-    - `data/classified.jsonl` - 분류된 기사
-    - `data/summaries.json` - 요약 결과
+    - `data/3_classified/classified.jsonl` - 분류된 기사
+    - `data/4_summarized/summaries.json` - 요약 결과
     
     ---
     

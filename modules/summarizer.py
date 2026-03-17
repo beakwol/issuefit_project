@@ -71,10 +71,10 @@ class PoliticalNewsSummarizer:
         )
     
     def _group_by_cluster(self, df: pd.DataFrame) -> Dict:
-        """클러스터 및 정치성향별로 그룹화"""
+        """클러스터 및 정치성향별로 그룹화 (노이즈 cluster_id=-1 제외)"""
         grouped = {}
-        
-        for cluster_id in df['cluster_id'].unique():
+        valid_cluster_ids = df[df['cluster_id'] != -1]['cluster_id'].unique()
+        for cluster_id in valid_cluster_ids:
             cluster_df = df[df['cluster_id'] == cluster_id]
             
             cluster_info = {
@@ -134,6 +134,15 @@ class PoliticalNewsSummarizer:
         
         return "\n".join(formatted)
     
+    def _safe_summary_str(self, summary) -> str:
+        """LLM 응답을 안전하게 문자열로 변환 (str / content 속성 / 기타 타입 대응)"""
+        if summary is None:
+            return None
+        if isinstance(summary, str):
+            return summary.strip()
+        text = getattr(summary, 'content', None) or str(summary)
+        return text.strip() if text else None
+    
     def _summarize_perspective(self, perspective: str, articles: List[Dict]) -> str:
         """특정 관점의 요약 생성"""
         if not articles:
@@ -149,7 +158,7 @@ class PoliticalNewsSummarizer:
                 num_sentences=self.summary_length
             )
             summary = self.llm.invoke(prompt)
-            return summary.strip() if isinstance(summary, str) else summary.content.strip()
+            return self._safe_summary_str(summary)
         except Exception as e:
             print(f"⚠️ {perspective} 요약 생성 실패: {str(e)}")
             return None
@@ -167,7 +176,7 @@ class PoliticalNewsSummarizer:
                 num_sentences=self.summary_length
             )
             summary = self.llm.invoke(prompt)
-            return summary.strip() if isinstance(summary, str) else summary.content.strip()
+            return self._safe_summary_str(summary)
         except Exception as e:
             print(f"⚠️ 전체 요약 생성 실패: {str(e)}")
             return None

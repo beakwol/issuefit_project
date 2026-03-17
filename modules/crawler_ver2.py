@@ -241,12 +241,16 @@ class PoliticsNewsCrawler:
                 # 날짜 추출
                 pub_date = self._extract_date(soup)
                 
+                # 썸네일 추출 (og:image 등)
+                thumbnail = self._extract_thumbnail(soup)
+                
                 return {
                     "title": title,
                     "content": content,
                     "source": source,
                     "url": url,
-                    "pubDate": pub_date
+                    "pubDate": pub_date,
+                    "thumbnail": thumbnail,
                 }
                 
             except requests.exceptions.Timeout:
@@ -265,8 +269,23 @@ class PoliticsNewsCrawler:
             "content": None,
             "source": None,
             "url": url,
-            "pubDate": None
+            "pubDate": None,
+            "thumbnail": None,
         }
+    
+    def _extract_thumbnail(self, soup: BeautifulSoup) -> Optional[str]:
+        """썸네일 이미지 URL 추출 (og:image, twitter:image 등)"""
+        for selector, attr in [
+            ('meta[property="og:image"]', 'content'),
+            ('meta[name="twitter:image"]', 'content'),
+            ('meta[property="twitter:image"]', 'content'),
+        ]:
+            el = soup.select_one(selector)
+            if el and el.get(attr):
+                url = (el.get(attr) or "").strip()
+                if url and url.startswith(('http://', 'https://')):
+                    return url
+        return None
     
     def _extract_title(self, soup: BeautifulSoup) -> Optional[str]:
         """제목 추출 (og:title → DOM 셀렉터 → 본문 첫줄 fallback)"""
@@ -303,7 +322,7 @@ class PoliticsNewsCrawler:
             '.newsct_article ._article_body_contents',
             '._article_body_contents',
             '#newsEndContents',             # 스포츠 뉴스
-            '#articeBody',                  # 기타 형식
+            '#articleBody',                  # 기타 형식
             '.se_component_wrap',
             '.article_body',
             '#article_body',

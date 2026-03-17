@@ -36,7 +36,7 @@
 
 ## 파일 배치
 
-- **설정·목록·진입점**: `modules/clawler_ver2.py`에 상수 `OUTLET_POLITICS`와 메서드 `fetch_article_links_from_outlet`, `crawl_politics_from_outlets` 추가.
+- **설정·목록·진입점**: `modules/crawler_ver2.py`에 상수 `OUTLET_POLITICS`와 메서드 `fetch_article_links_from_outlet`, `crawl_politics_from_outlets` 추가.
 - 본문 추출은 기존 `PoliticsNewsCrawler.extract_article_content` 재사용.
 
 ## 테스트 순서
@@ -49,7 +49,7 @@
 ## 사용 예시
 
 ```python
-from modules.clawler_ver2 import PoliticsNewsCrawler, OUTLET_POLITICS
+from modules.crawler_ver2 import PoliticsNewsCrawler, OUTLET_POLITICS
 import os
 from dotenv import load_dotenv
 load_dotenv()

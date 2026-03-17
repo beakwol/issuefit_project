@@ -45,7 +45,7 @@ IssueFit은 국내 주요 언론사의 정치 뉴스를 자동으로 수집·분
 
 | 구분 | 내용 |
 |------|------|
-| 구현 모듈 | `modules/clawler_ver2.py` → `PoliticsNewsCrawler` |
+| 구현 모듈 | `modules/crawler_ver2.py` → `PoliticsNewsCrawler` |
 | 주요 라이브러리 | `requests`, `BeautifulSoup4` |
 | 데이터 수집 방식 | 네이버 뉴스 검색 API + 개별 기사 URL 직접 크롤링 |
 | 출력 형식 | JSONL (기사당 1줄: title, content, url, source, published\_at, media\_stance) |
