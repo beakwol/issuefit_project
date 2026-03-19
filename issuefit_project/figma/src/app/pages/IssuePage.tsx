@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { X, ExternalLink } from 'lucide-react';
-import { mockIssues } from '../data/mockData';
+import { fetchIssue, type Issue } from '../api';
 
 type Perspective = 'overall' | 'left' | 'center' | 'right';
 
@@ -9,14 +9,45 @@ export function IssuePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [activePerspective, setActivePerspective] = useState<Perspective>('overall');
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const issue = mockIssues.find((i) => i.id === id);
+  useEffect(() => {
+    if (!id) {
+      setLoading(false);
+      setError('이슈 ID가 없습니다.');
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetchIssue(id)
+      .then((data) => {
+        if (!cancelled) setIssue(data);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : '이슈를 불러오지 못했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [id]);
 
-  if (!issue) {
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+        <div className="text-white">불러오는 중...</div>
+      </div>
+    );
+  }
+
+  if (error || !issue) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#0e1117' }}>
         <div className="text-white text-center">
-          <h2 className="text-2xl font-bold mb-4">이슈를 찾을 수 없습니다</h2>
+          <h2 className="text-2xl font-bold mb-4">{error || '이슈를 찾을 수 없습니다.'}</h2>
           <button
             onClick={() => navigate('/')}
             className="px-6 py-3 rounded-full"
@@ -44,17 +75,15 @@ export function IssuePage() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
-      {/* Modal Content */}
       <div
         className="relative w-full max-w-md rounded-3xl shadow-2xl overflow-hidden"
-        style={{ 
-          backgroundColor: '#1e2130', 
+        style={{
+          backgroundColor: '#1e2130',
           maxHeight: '90vh',
           display: 'flex',
-          flexDirection: 'column'
+          flexDirection: 'column',
         }}
       >
-        {/* Close Button */}
         <button
           onClick={() => navigate('/')}
           className="absolute top-4 right-4 z-10 p-2 rounded-full transition-colors"
@@ -63,16 +92,13 @@ export function IssuePage() {
           <X className="w-6 h-6 text-white" />
         </button>
 
-        {/* Scrollable Content */}
         <div className="overflow-y-auto p-6 pt-16" style={{ flex: 1 }}>
-          {/* Title with Emoji */}
           <h1 className="text-2xl font-bold text-white mb-6 flex items-start gap-2">
             <span className="text-3xl">👤</span>
             <span className="flex-1">{issue.cluster_label}</span>
           </h1>
 
-          {/* Common Facts */}
-          {activePerspective === 'overall' && (
+          {activePerspective === 'overall' && issue.common_facts.length > 0 && (
             <div className="mb-6">
               <h2 className="text-lg font-semibold text-white mb-3 flex items-center gap-2">
                 <span className="text-xl">✅</span>
@@ -88,14 +114,15 @@ export function IssuePage() {
             </div>
           )}
 
-          {/* Perspective Summary */}
           {activePerspective === 'left' && (
             <div className="mb-6">
               <h2 className="text-lg font-semibold text-white mb-3 flex items-center gap-2">
                 <span className="text-xl">🔵</span>
                 <span>진보 요약</span>
               </h2>
-              <p className="text-gray-300 leading-relaxed pl-7">{issue.left_summary}</p>
+              <p className="text-gray-300 leading-relaxed pl-7">
+                {issue.left_summary || '(요약 없음)'}
+              </p>
             </div>
           )}
 
@@ -105,7 +132,9 @@ export function IssuePage() {
                 <span className="text-xl">⚪</span>
                 <span>중도 요약</span>
               </h2>
-              <p className="text-gray-300 leading-relaxed pl-7">{issue.center_summary}</p>
+              <p className="text-gray-300 leading-relaxed pl-7">
+                {issue.center_summary || '(요약 없음)'}
+              </p>
             </div>
           )}
 
@@ -115,42 +144,46 @@ export function IssuePage() {
                 <span className="text-xl">🔴</span>
                 <span>보수 요약</span>
               </h2>
-              <p className="text-gray-300 leading-relaxed pl-7">{issue.right_summary}</p>
+              <p className="text-gray-300 leading-relaxed pl-7">
+                {issue.right_summary || '(요약 없음)'}
+              </p>
             </div>
           )}
 
-          {/* Political Distribution */}
+          {activePerspective === 'overall' && issue.overall_summary && (
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold text-white mb-3">전체 요약</h2>
+              <p className="text-gray-300 leading-relaxed">{issue.overall_summary}</p>
+            </div>
+          )}
+
+          {!getSummaryContent() && activePerspective !== 'overall' && (
+            <p className="text-gray-400 mb-6">(해당 관점 요약이 없습니다.)</p>
+          )}
+
           <div className="mb-6">
             <h3 className="text-sm font-semibold text-gray-400 mb-3 flex items-center gap-2">
               <span>📊</span>
-              <span>성향 분포: 좌 {issue.political_distribution.left}% · 중도 {issue.political_distribution.center}% · 우 {issue.political_distribution.right}%</span>
+              <span>
+                성향 분포: 좌 {issue.political_distribution.left}% · 중도 {issue.political_distribution.center}% · 우 {issue.political_distribution.right}%
+              </span>
             </h3>
             <div className="flex w-full h-4 rounded-full overflow-hidden">
               <div
                 className="transition-all duration-500"
-                style={{
-                  width: `${issue.political_distribution.left}%`,
-                  backgroundColor: '#3b82f6',
-                }}
+                style={{ width: `${issue.political_distribution.left}%`, backgroundColor: '#3b82f6' }}
               />
               <div
                 className="transition-all duration-500"
-                style={{
-                  width: `${issue.political_distribution.center}%`,
-                  backgroundColor: '#9ca3af',
-                }}
+                style={{ width: `${issue.political_distribution.center}%`, backgroundColor: '#9ca3af' }}
               />
               <div
                 className="transition-all duration-500"
-                style={{
-                  width: `${issue.political_distribution.right}%`,
-                  backgroundColor: '#ef4444',
-                }}
+                style={{ width: `${issue.political_distribution.right}%`, backgroundColor: '#ef4444' }}
               />
             </div>
           </div>
 
-          {/* Related Articles */}
           <div className="mb-6">
             <h3 className="text-sm font-semibold text-gray-400 mb-3">관련 기사</h3>
             <div className="space-y-2">
@@ -183,11 +216,7 @@ export function IssuePage() {
                                 : '#ef4444',
                         }}
                       >
-                        {article.political_leaning === 'left'
-                          ? '진보'
-                          : article.political_leaning === 'center'
-                            ? '중도'
-                            : '보수'}
+                        {article.political_leaning === 'left' ? '진보' : article.political_leaning === 'center' ? '중도' : '보수'}
                       </span>
                     </div>
                     <ExternalLink className="w-4 h-4 text-gray-400 flex-shrink-0 mt-1" />
@@ -198,7 +227,6 @@ export function IssuePage() {
           </div>
         </div>
 
-        {/* Fixed Bottom Perspective Buttons */}
         <div className="p-4" style={{ backgroundColor: '#1e2130', borderTop: '1px solid #374151' }}>
           <div className="grid grid-cols-3 gap-2">
             <button

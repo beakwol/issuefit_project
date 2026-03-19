@@ -264,8 +264,12 @@ class PoliticalClassifier:
             model = torch.load(pkl_path, map_location=self.device)
             return model
         
-        # 2. safetensors 파일 확인 (새 형식)
+        # 2. safetensors 파일 확인 (새 형식) — model.safetensors 또는 폴더 내 첫 .safetensors
         safetensors_path = os.path.join(model_dir, 'model.safetensors')
+        if not os.path.exists(safetensors_path):
+            candidates = [f for f in os.listdir(model_dir) if f.endswith('.safetensors')]
+            if candidates:
+                safetensors_path = os.path.join(model_dir, candidates[0])
         if os.path.exists(safetensors_path):
             print(f"   📦 Safetensors 파일 로드: {safetensors_path}")
             # 가중치 먼저 로드하여 모델 타입 감지

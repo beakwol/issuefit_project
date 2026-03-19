@@ -2,8 +2,7 @@
 Crawler v3: Outlet-specific politics section crawler.
 
 Each outlet has its own list_url, link_selector, and optional article page
-selectors (title_selector, content_selector). Tune these per outlet without
-changing the core logic.
+selectors (title_selector, content_selector, thumbnail_selector, date_selector).
 """
 
 import os
@@ -25,14 +24,14 @@ except ImportError:
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Media stance classification (progressive / moderate / conservative)
+# Media stance classification
 MEDIA_BY_STANCE = {
     "progressive": ["한겨레", "경향신문", "오마이뉴스", "프레시안"],
     "moderate": ["한국일보", "서울신문", "세계일보"],
     "conservative": ["조선일보", "중앙일보", "동아일보", "국민일보"],
 }
 
-# Domain -> outlet name (for source extraction)
+# Domain -> outlet name
 DOMAIN_TO_SOURCE = {
     "hani.co.kr": "한겨레",
     "khan.co.kr": "경향신문",
@@ -60,7 +59,6 @@ DOMAIN_TO_SOURCE = {
     "mbn.co.kr": "MBN",
 }
 
-# Keywords used to filter political articles
 POLITICS_KEYWORDS = (
     "국회", "대통령", "정부", "정당", "의원", "선거", "여야", "국정",
     "여론", "정책", "법안", "청와대", "여권", "야당", "국무", "장관",
@@ -69,52 +67,80 @@ POLITICS_KEYWORDS = (
 )
 
 # ---------------------------------------------------------------------------
-# Outlet config: adjust list_url, link_selector (and optionally title_selector,
-# content_selector) per outlet. Other code does not need to change.
+# 9대 언론사 통합 설정 (진보 3, 중도 3, 보수 3)
 # ---------------------------------------------------------------------------
 OUTLET_CONFIG = {
+    # 🟦 진보 매체
     "한겨레": {
         "list_url": "https://www.hani.co.kr/arti/politics",
-        # li.ArticleList_item___OGQO 안에 기사 링크가 2개(제목+썸네일) → seen으로 중복 제거됨. .html로 끝나는 것만 골라 섹션 링크(/arti/politics/politics_general) 제외.
         "link_selector": "a.BaseArticleCard_link__Q3YFK[href*='/arti/politics/'][href$='.html']",
-        "max_articles": 25,
         "title_selector": "h3.ArticleDetailView_title__9kRU_",
         "content_selector": "div.article-text",
+        "date_selector": ".ArticleDetailView_dateList__tniXJ span",
     },
-    "조선일보": {
-        "list_url": "https://www.chosun.com/politics/",
-        # 기사 링크는 상대경로(/politics/assembly/2026/02/20/ID/). 헤드라인 링크만 선택해 한 기사당 하나만 수집
-        "link_selector": "a[class*='story-card__headline'][href^='/politics/']",
-        "max_articles": 25,
-        "title_selector": "h1.article-header__headline",
-        "content_selector": "section.article-body",
+    "경향신문": {
+        # 리스트: li > article > div > a (정치 페이지). 본문 기사만 수집하려면 li article 내 링크만 사용
+        "list_url": "https://www.khan.co.kr/politics",
+        "link_selector": "li article a[href*='/article/']",
+        "fallback_selector": "a[href*='/article/']",  # li article 없을 때(JS 렌더 등) 대체
+        "title_selector": "h1",
+        "content_selector": "p.content_text, div.art_body",
     },
+    "오마이뉴스": {
+        "list_url": "https://www.ohmynews.com/NWS_Web/ArticlePage/Total_Article.aspx?PAGE_CD=C0400",
+        "link_selector": "a[href*='at_pg.aspx']",
+        "title_selector": ".article_tit",
+        "content_selector": ".article_body, .at_contents",
+        "date_selector": ".date",
+    },
+    
+    # 🟩 중도 매체
     "한국일보": {
         "list_url": "https://www.hankookilbo.com/news/politics",
         "link_selector": "a[href*='/news/article/']",
-        "max_articles": 25,
-        "title_selector": "p[class*='font-extrabold'][class*='text-24']",
-        "content_selector": "div.article-view",
+        "title_selector": "p[class*='font-extrabold']",
+        "content_selector": "p.editor-p, div.article-view",
+        "date_selector": "p[class*='leading-[170%]']",
     },
+    "서울신문": {
+        "list_url": "https://m.seoul.co.kr/newsList/politics/", # 💡 모바일 주소로 우회
+        "link_selector": "a[href*='/news/politics/'], a[href*='/newsList/politics/']",
+        "title_selector": "h1.h32, .article_title",
+        "content_selector": ".viewContent, #v_article",
+        "date_selector": ".updateInfo, .w_date",
+    },
+    "세계일보": {
+        "list_url": "https://www.segye.com/newsList/0101010000000",
+        "link_selector": "a[href*='/newsView/']",
+        "title_selector": "h1",
+        "content_selector": "article",
+        "date_selector": "time[itemprop='datePublished']",
+    },
+    
+    # 🟥 보수 매체
+    "조선일보": {
+        "list_url": "https://www.chosun.com/politics/",
+        "link_selector": "a[class*='story-card__headline'][href^='/politics/']",
+        "title_selector": "h1.article-header__headline",
+        "content_selector": "section.article-body",
+    },
+    "중앙일보": {
+        "list_url": "https://www.joongang.co.kr/politics",
+        "link_selector": "a[href*='/article/']",
+        "title_selector": "h1.headline",
+        "content_selector": "#article_body",
+    },
+    "동아일보": {
+        "list_url": "https://www.donga.com/news/Politics",
+        "link_selector": "a[href*='/news/Politics/article/']",
+        "title_selector": "h1",
+        "content_selector": ".news_view",
+        "date_selector": "span[aria-hidden='true']",
+    }
 }
 
-
 class OutletPoliticsCrawler:
-    """
-    Crawler that fetches articles from each outlet's politics section.
-    Per-outlet list URL and CSS selectors are defined in OUTLET_CONFIG.
-    """
-
-    def __init__(
-        self,
-        naver_client_id: Optional[str] = None,
-        naver_client_secret: Optional[str] = None,
-    ):
-        """
-        Args:
-            naver_client_id: Optional (unused in v3; for API compatibility).
-            naver_client_secret: Optional (unused in v3; for API compatibility).
-        """
+    def __init__(self, naver_client_id: Optional[str] = None, naver_client_secret: Optional[str] = None):
         self.web_headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -122,21 +148,7 @@ class OutletPoliticsCrawler:
         self.session = requests.Session()
         self.session.headers.update(self.web_headers)
 
-    def fetch_article_links_from_outlet(
-        self,
-        outlet_name: str,
-        max_articles: Optional[int] = None,
-    ) -> List[str]:
-        """
-        Fetch article URLs from an outlet's politics list page.
-
-        Args:
-            outlet_name: Key in OUTLET_CONFIG (e.g. "한겨레", "조선일보", "한국일보").
-            max_articles: Max number of URLs to return; uses config default if None.
-
-        Returns:
-            List of absolute article URLs (deduplicated, up to max_articles).
-        """
+    def fetch_article_links_from_outlet(self, outlet_name: str, max_articles: Optional[int] = None) -> List[str]:
         if outlet_name not in OUTLET_CONFIG:
             logger.warning("Outlet not in config: %s", outlet_name)
             return []
@@ -153,6 +165,11 @@ class OutletPoliticsCrawler:
             return []
         soup = BeautifulSoup(resp.text, "html.parser")
         links = soup.select(link_selector)
+        # 경향신문 등: li article 없으면 fallback_selector로 재시도
+        fallback = conf.get("fallback_selector")
+        if fallback and len(links) < 2:
+            links = soup.select(fallback)
+            logger.info("[%s] Using fallback_selector (%d links)", outlet_name, len(links))
         seen = set()
         urls = []
         for a in links:
@@ -171,25 +188,7 @@ class OutletPoliticsCrawler:
         logger.info("[%s] Fetched %d article URLs from list", outlet_name, len(urls))
         return urls
 
-    def extract_article_content(
-        self,
-        url: str,
-        outlet_name: Optional[str] = None,
-        max_retries: int = 2,
-    ) -> Dict[str, Optional[str]]:
-        """
-        Extract title, body, source, and date from a single article URL.
-        If outlet_name is set and that outlet has title_selector/content_selector
-        in OUTLET_CONFIG, those are used first; otherwise generic selectors are used.
-
-        Args:
-            url: Article URL.
-            outlet_name: Optional outlet key for outlet-specific selectors.
-            max_retries: Number of retries on failure.
-
-        Returns:
-            Dict with keys: title, content, source, url, pubDate.
-        """
+    def extract_article_content(self, url: str, outlet_name: Optional[str] = None, max_retries: int = 2) -> Dict[str, Optional[str]]:
         for attempt in range(max_retries + 1):
             try:
                 response = self.session.get(url, timeout=20)
@@ -199,6 +198,8 @@ class OutletPoliticsCrawler:
 
                 title = self._extract_title(soup, outlet_name)
                 content = self._extract_content(soup, outlet_name)
+                thumbnail = self._extract_thumbnail(soup, outlet_name)
+                pub_date = self._extract_date(soup, outlet_name)
 
                 if (not title or not title.strip()) and content:
                     first_line = content.split("\n")[0].strip()
@@ -206,11 +207,11 @@ class OutletPoliticsCrawler:
                         title = first_line[:80] + ("..." if len(first_line) > 80 else "")
 
                 source = self._extract_source(soup, url)
-                pub_date = self._extract_date(soup)
 
                 return {
                     "title": title,
                     "content": content,
+                    "thumbnail": thumbnail,
                     "source": source,
                     "url": url,
                     "pubDate": pub_date,
@@ -229,13 +230,23 @@ class OutletPoliticsCrawler:
         return {
             "title": None,
             "content": None,
+            "thumbnail": None,
             "source": None,
             "url": url,
             "pubDate": None,
         }
 
     def _extract_title(self, soup: BeautifulSoup, outlet_name: Optional[str] = None) -> Optional[str]:
-        """Extract title: outlet-specific selector first, then og:title, then generic DOM."""
+        bad_titles = {"창간 80주년", "경향신문", "창간 80주년\n경향신문"}
+
+        # 1) og:title 우선: 매체 공통으로 가장 안정적인 기사 제목
+        og = soup.select_one('meta[property="og:title"]')
+        if og and og.get("content"):
+            t = og.get("content", "").strip()
+            if t and len(t) > 3 and t not in bad_titles:
+                return t
+
+        # 2) 매체별 selector
         if outlet_name and outlet_name in OUTLET_CONFIG:
             conf = OUTLET_CONFIG[outlet_name]
             sel = conf.get("title_selector")
@@ -243,78 +254,65 @@ class OutletPoliticsCrawler:
                 el = soup.select_one(sel)
                 if el:
                     t = el.get_text().strip()
-                    if t and len(t) > 3:
+                    if t and len(t) > 3 and t not in bad_titles:
                         return t
 
-        og = soup.select_one('meta[property="og:title"]')
-        if og and og.get("content"):
-            t = og.get("content", "").strip()
-            if t and len(t) > 3:
-                return t
-
-        for selector in (
-            "#title_area h2",
-            ".media_end_head_headline h2",
-            "#articleTitle",
-            ".newsct_article h2",
-            "h1.title",
-            "h1",
-        ):
+        # 3) 일반 fallback
+        for selector in ("#title_area h2", ".media_end_head_headline h2", "#articleTitle", "h1.title", "h1"):
             el = soup.select_one(selector)
             if el:
                 title = el.get_text().strip()
-                if title and len(title) > 5:
+                if title and len(title) > 5 and title not in bad_titles:
                     return title
         return None
 
     def _extract_content(self, soup: BeautifulSoup, outlet_name: Optional[str] = None) -> Optional[str]:
-        """Extract body: outlet-specific selector first, then generic selectors."""
         if outlet_name and outlet_name in OUTLET_CONFIG:
             conf = OUTLET_CONFIG[outlet_name]
             sel = conf.get("content_selector")
             if sel:
-                el = soup.select_one(sel)
-                if el:
-                    text = self._text_from_element(el)
-                    if text and len(text) > 100:
-                        return text
+                for s in sel.split(','):
+                    el = soup.select_one(s.strip())
+                    if el:
+                        text = self._text_from_element(el)
+                        if text and len(text) > 50:
+                            return text
 
-        for selector in (
-            "#dic_area",
-            "#articleBodyContents",
-            ".newsct_article ._article_body_contents",
-            "._article_body_contents",
-            "#newsEndContents",
-            "#articeBody",
-            ".se_component_wrap",
-            ".article_body",
-            "#article_body",
-            "article",
-            ".article_view",
-        ):
+        for selector in ("#dic_area", "#articleBodyContents", ".article_body", "#article_body", "article", ".article_view"):
             el = soup.select_one(selector)
             if el:
                 text = self._text_from_element(el)
-                if text and len(text) > 100:
+                if text and len(text) > 50:
                     return text
+        return None
+        
+    def _extract_thumbnail(self, soup: BeautifulSoup, outlet_name: Optional[str] = None) -> Optional[str]:
+        if outlet_name and outlet_name in OUTLET_CONFIG:
+            conf = OUTLET_CONFIG[outlet_name]
+            sel = conf.get("thumbnail_selector")
+            if sel:
+                el = soup.select_one(sel)
+                if el and el.name == 'img' and el.get("src"):
+                    return el.get("src").strip()
+
+        og_img = soup.select_one('meta[property="og:image"]')
+        if og_img and og_img.get("content"):
+            img_url = og_img.get("content").strip()
+            if img_url:
+                return img_url
         return None
 
     def _text_from_element(self, element) -> str:
-        """Get cleaned text from a BeautifulSoup element."""
-        for unwanted in element.select(
-            "script, style, .ad, .advertisement, .related, .comment, .byline, .reporter_area, .copyright, figure, figcaption"
-        ):
+        garbage_selectors = "script, style, .ad, .advertisement, .related, .comment, .byline, .reporter_area, .copyright, figure, figcaption, [class*='AudioPlayer'], [class*='BaseAd'], [class*='adWrap'], iframe, .mncAD, .view_adK, .view_m_adK, .ad_box"
+        
+        for unwanted in element.select(garbage_selectors):
             unwanted.decompose()
+            
         text = element.get_text(separator="\n", strip=True)
         return "\n".join(line.strip() for line in text.split("\n") if line.strip())
 
     def _extract_source(self, soup: BeautifulSoup, url: str) -> Optional[str]:
-        """Extract outlet name from meta or URL."""
-        for selector, attr in (
-            ('meta[property="og:site_name"]', "content"),
-            ('meta[name="publisher"]', "content"),
-            ('meta[property="article:author"]', "content"),
-        ):
+        for selector, attr in (('meta[property="og:site_name"]', "content"), ('meta[name="publisher"]', "content")):
             el = soup.select_one(selector)
             if el and el.get(attr):
                 return el.get(attr)
@@ -323,30 +321,33 @@ class OutletPoliticsCrawler:
                 return name
         return None
 
-    def _extract_date(self, soup: BeautifulSoup) -> Optional[str]:
-        """Extract publish date."""
+    def _extract_date(self, soup: BeautifulSoup, outlet_name: Optional[str] = None) -> Optional[str]:
+        if outlet_name and outlet_name in OUTLET_CONFIG:
+            conf = OUTLET_CONFIG[outlet_name]
+            sel = conf.get("date_selector")
+            if sel:
+                el = soup.select_one(sel)
+                if el:
+                    text = el.get_text().strip()
+                    match = re.search(r'\d{4}[-./]\d{2}[-./]\d{2}', text)
+                    if match:
+                        return match.group(0).replace('.', '-').replace('/', '-')
+                    return text
+
         for selector, attr in (
             ('meta[property="article:published_time"]', "content"),
             ('meta[name="publish_date"]', "content"),
             ('meta[property="og:published_time"]', "content"),
-            (".media_end_head_info_datestamp em", None),
-            (".times", None),
         ):
-            if attr:
-                el = soup.select_one(selector)
-                if el and el.get(attr):
-                    date_str = el.get(attr)
-                    if "T" in date_str:
-                        date_str = date_str.split("T")[0]
-                    return date_str
-            else:
-                el = soup.select_one(selector)
-                if el and el.get_text():
-                    return el.get_text().strip()
+            el = soup.select_one(selector)
+            if el and el.get(attr):
+                date_str = el.get(attr)
+                if "T" in date_str:
+                    date_str = date_str.split("T")[0]
+                return date_str
         return None
 
     def _get_source_from_url(self, url: str) -> Optional[str]:
-        """Guess outlet name from URL."""
         url_lower = url.lower()
         for domain, name in DOMAIN_TO_SOURCE.items():
             if domain in url_lower:
@@ -354,27 +355,10 @@ class OutletPoliticsCrawler:
         return None
 
     def _is_political_content(self, title: str, content: str, min_keywords: int = 2) -> bool:
-        """Whether title+content contain enough politics keywords."""
         text = (title or "") + " " + (content or "")
         return sum(1 for kw in POLITICS_KEYWORDS if kw in text) >= min_keywords
 
-    def crawl_politics_from_outlets(
-        self,
-        outlet_names: List[str],
-        max_per_outlet: int = 25,
-        filter_political_content: bool = True,
-    ) -> List[Dict]:
-        """
-        Crawl politics sections of the given outlets: list page -> article URLs -> full text.
-
-        Args:
-            outlet_names: List of outlet keys (e.g. ["한겨레", "조선일보", "한국일보"]).
-            max_per_outlet: Max articles per outlet.
-            filter_political_content: If True, drop articles that fail politics keyword check.
-
-        Returns:
-            List of article dicts (title, content, source, url, pubDate, media_stance).
-        """
+    def crawl_politics_from_outlets(self, outlet_names: List[str], max_per_outlet: int = 25, filter_political_content: bool = True) -> List[Dict]:
         all_articles = []
         seen_urls = set()
         for outlet in outlet_names:
@@ -406,36 +390,34 @@ class OutletPoliticsCrawler:
         return all_articles
 
     def save_to_json(self, articles: List[Dict], filename: str = "politics_news.json") -> None:
-        """Save articles to a JSON file."""
         with open(filename, "w", encoding="utf-8") as f:
             json.dump(articles, f, ensure_ascii=False, indent=2)
         logger.info("Saved: %s", filename)
 
     def save_to_jsonl(self, articles: List[Dict], filename: str = "politics_news.jsonl") -> None:
-        """Save articles to a JSONL file (one JSON object per line)."""
+        os.makedirs(os.path.dirname(filename), exist_ok=True)
         with open(filename, "w", encoding="utf-8") as f:
             for article in articles:
                 f.write(json.dumps(article, ensure_ascii=False) + "\n")
         logger.info("Saved: %s (%d articles)", filename, len(articles))
 
 
-# Backward-compatible alias
-PoliticsNewsCrawler = OutletPoliticsCrawler
-
-
 if __name__ == "__main__":
-    # No Naver API needed for outlet-only crawl
-    crawler = OutletPoliticsCrawler(
-        os.getenv("NAVER_CLIENT_ID"),
-        os.getenv("NAVER_CLIENT_SECRET"),
-    )
-    # List URLs only (test)
-    # urls = crawler.fetch_article_links_from_outlet("조선일보", max_articles=10)
-    # print(urls)
-    # Full crawl and save
+    crawler = OutletPoliticsCrawler()
+    
+    # 💡 9개 언론사 통합 크롤링 테스트 (일단 언론사당 3개씩만 빠르게 테스트)
+    # 진짜 운영할 땐 max_per_outlet 숫자를 늘리시면 하루치 기사를 다 쓸어 담습니다.
+    target_outlets = [
+        "한겨레", "경향신문", "오마이뉴스", 
+        "한국일보", "서울신문", "세계일보", 
+        "조선일보", "중앙일보", "동아일보"
+    ]
+    
     articles = crawler.crawl_politics_from_outlets(
-        ["한겨레", "조선일보", "한국일보"],
-        max_per_outlet=15,
+        target_outlets,
+        max_per_outlet=3, 
     )
-    crawler.save_to_jsonl(articles, "data/1_crawled/outlet_news.jsonl")
+    
+    save_path = "data/1_crawled/outlet_news_test.jsonl"
+    crawler.save_to_jsonl(articles, save_path)
     print("Done:", len(articles), "articles")

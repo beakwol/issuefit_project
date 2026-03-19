@@ -91,3 +91,6 @@ logs/
 # Streamlit
 .streamlit/secrets.toml
 
+# Figma / Node
+figma/node_modules/
+

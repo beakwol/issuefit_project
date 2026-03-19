@@ -16,11 +16,8 @@ from dotenv import load_dotenv
 # .env 파일 로드
 load_dotenv()
 
-# 모듈 임포트
-from modules.clawler_ver2 import PoliticsNewsCrawler
-from modules.classifier import PoliticalClassifier
-from modules.summarizer import PoliticalNewsSummarizer
-from modules.clusterer import cluster_news_articles
+# 모듈 임포트 (classifier/summarizer/clusterer는 해당 step에서만 로드)
+from modules.crawler_v3 import OutletPoliticsCrawler, OUTLET_CONFIG
 
 
 def create_directories():
@@ -47,99 +44,52 @@ def create_directories():
 
 def step1_crawling(keywords, max_per_keyword=100, all_sources=False, balanced_crawl=True):
     """
-    Step 1: 크롤링 (clawler_ver2 - 진보/중도/보수 11곳 균형 수집)
+    Step 1: 크롤링 (crawler_v3 - 언론사 정치면 직접 수집)
     
     Args:
-        keywords: 검색 키워드 리스트
-        max_per_keyword: 키워드당 최대 기사 수
-        balanced_crawl: True면 한겨레·경향·오마이·프레시안·한국일보·서울·세계·조선·중앙·동아·국민일보에서 균형 수집
+        keywords: 사용 안 함 (v3는 언론사별 정치 섹션 크롤링). 호환성 위해 유지.
+        max_per_keyword: 언론사당 목표 기사 수 (총량에 맞춰 분배)
+        all_sources: True면 설정된 전체 언론사 사용 (현재 v3는 동일 목록 사용)
+        balanced_crawl: True면 진보/중도/보수 균형 언론사만 사용
     """
     print("\n" + "="*70)
-    mode = "균형(진보/중도/보수 11곳)" if balanced_crawl else ("전체 언론사" if all_sources else "주요 언론사")
-    print("1️⃣ 크롤링 단계 (clawler_ver2) - " + mode)
+    print("1️⃣ 크롤링 단계 (crawler_v3 - 언론사 정치면 수집)")
     print("="*70)
     
-    client_id = os.getenv('NAVER_CLIENT_ID')
-    client_secret = os.getenv('NAVER_CLIENT_SECRET')
+    # crawler_v3: OUTLET_CONFIG에 있는 언론사만 사용 (진보 3, 중도 3, 보수 3)
+    outlet_names = list(OUTLET_CONFIG.keys())
+    n_outlets = len(outlet_names)
+    max_per_outlet = max(20, (max_per_keyword + n_outlets - 1) // n_outlets)
     
-    if not client_id or not client_secret:
-        raise ValueError("NAVER_CLIENT_ID, NAVER_CLIENT_SECRET을 .env에 설정해주세요.")
+    print(f"   언론사 {n_outlets}곳, 언론사당 최대 {max_per_outlet}건")
     
-    crawler = PoliticsNewsCrawler(client_id, client_secret)
-    all_articles = []
-    seen_urls = set()
-    use_balanced = balanced_crawl and not all_sources
+    crawler = OutletPoliticsCrawler()
+    articles = crawler.crawl_politics_from_outlets(
+        outlet_names,
+        max_per_outlet=max_per_outlet,
+        filter_political_content=True,
+    )
     
-    for keyword in keywords:
-        print(f"\n🔍 '{keyword}' 크롤링 중...")
-        articles = crawler.crawl_politics_news(
-            keyword=keyword,
-            max_articles=max_per_keyword,
-            allowed_sources_only=not all_sources,
-            balanced_crawl=use_balanced,
-        )
-        for a in articles:
-            if a.get("url") and a["url"] not in seen_urls:
-                seen_urls.add(a["url"])
-                all_articles.append({
-                    "title": a.get("title") or "",
-                    "content": a.get("content") or "",
-                    "url": a.get("url") or "",
-                    "published_at": a.get("pubDate") or a.get("published_at", ""),
-                    "thumbnail": None,
-                    "source": a.get("source"),
-                    "media_stance": a.get("media_stance"),
-                })
-        print(f"   '{keyword}': {len(articles)}개 (중복 제외 후 누적: {len(all_articles)}개)")
-    
-    # 균형 크롤링에서 0개 또는 100개 미만일 때 폴백: 전체 언론사(all_sources)로 확대
-    target_total = 100
-    if use_balanced and len(all_articles) == 0:
-        print("\n⚠️ 균형 크롤링(11개 언론사)에서 기사 0건 → 전체 언론사 방식으로 폴백")
-        seen_urls.clear()
-        all_articles.clear()
-        use_balanced = False
-        all_sources = True
-    elif len(all_articles) < target_total and not all_sources:
-        print(f"\n⚠️ 수집량 {len(all_articles)}개 < 목표 {target_total}개 → 전체 언론사로 보완 크롤링")
-        all_sources = True
-
-    if (use_balanced and len(all_articles) == 0) or (len(all_articles) < target_total and all_sources):
-        # 단일 키워드로 검색 폭 확대해 수집량 증대
-        fallback_keywords = ['정치', '국회', '대통령', '여야', '정당', '선거', '정책', '법안', '국정감사', '여론조사', '지지율', '국정']
-        use_balanced = False
-        for keyword in fallback_keywords:
-            if len(all_articles) >= target_total:
-                break
-            remain = target_total - len(all_articles)
-            print(f"\n🔍 '{keyword}' 크롤링 (전체 언론사, 목표 {min(max_per_keyword, remain)}개)...")
-            articles = crawler.crawl_politics_news(
-                keyword=keyword,
-                max_articles=min(max_per_keyword, max(remain, 50)),
-                allowed_sources_only=False,
-                balanced_crawl=False,
-            )
-            for a in articles:
-                if a.get("url") and a["url"] not in seen_urls:
-                    seen_urls.add(a["url"])
-                    all_articles.append({
-                        "title": a.get("title") or "",
-                        "content": a.get("content") or "",
-                        "url": a.get("url") or "",
-                        "published_at": a.get("pubDate") or a.get("published_at", ""),
-                        "thumbnail": None,
-                        "source": a.get("source"),
-                        "media_stance": a.get("media_stance"),
-                    })
-            print(f"   '{keyword}': {len(articles)}개 (누적: {len(all_articles)}개)")
+    # 파이프라인 하위 단계용 필드 통일 (pubDate → published_at)
+    normalized = []
+    for a in articles:
+        normalized.append({
+            "title": a.get("title") or "",
+            "content": a.get("content") or "",
+            "url": a.get("url") or "",
+            "published_at": a.get("pubDate") or a.get("published_at", ""),
+            "thumbnail": a.get("thumbnail"),
+            "source": a.get("source"),
+            "media_stance": a.get("media_stance"),
+        })
     
     output_file = 'data/1_crawled/news.jsonl'
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
     with open(output_file, 'w', encoding='utf-8') as f:
-        for article in all_articles:
+        for article in normalized:
             f.write(json.dumps(article, ensure_ascii=False) + '\n')
     
-    print(f"\n✅ 크롤링 완료! 총 {len(all_articles)}개 기사 → {output_file}")
+    print(f"\n✅ 크롤링 완료! 총 {len(normalized)}개 기사 → {output_file}")
     return output_file
 
 
@@ -158,7 +108,8 @@ def step2_clustering(input_file):
         raise FileNotFoundError(f"입력 파일을 찾을 수 없습니다: {input_file}")
     
     output_file = 'data/2_clustered/clustered.jsonl'
-    
+
+    from modules.clusterer import cluster_news_articles
     # 클러스터링 실행
     cluster_news_articles(input_file, output_file)
     
@@ -202,7 +153,8 @@ def step3_classification(input_file, model_dir, device='cuda', batch_size=32, mo
                 f.write(json.dumps(a, ensure_ascii=False) + '\n')
         print(f"📰 {len(articles)}개 기사 Mock 분류 (neutral) 완료")
         return output_file
-    
+
+    from modules.classifier import PoliticalClassifier
     classifier = PoliticalClassifier(model_dir=model_dir, device=device)
     classifier.classify_jsonl(input_file, output_file, batch_size=batch_size)
     return output_file
@@ -230,7 +182,8 @@ def step4_summarization(input_file, model_name=None):
     # 모델 이름 설정 (기본값 또는 환경 변수)
     if model_name is None:
         model_name = os.getenv('OLLAMA_MODEL', 'gemma2:2b')
-    
+
+    from modules.summarizer import PoliticalNewsSummarizer
     # 요약 생성기 초기화
     summarizer = PoliticalNewsSummarizer(model_name=model_name)
     
@@ -264,8 +217,8 @@ def main():
     parser.add_argument(
         '--max-articles',
         type=int,
-        default=100,
-        help='키워드당 최대 기사 수'
+        default=360,
+        help='크롤링 목표 기사 수 (언론사에 균등 분배, 기본 360=언론사당 40건)'
     )
     
     # 분류 옵션

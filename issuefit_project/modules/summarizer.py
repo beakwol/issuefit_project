@@ -181,17 +181,16 @@ class PoliticalNewsSummarizer:
             'summaries': {}
         }
         
-        # 각 관점별 요약
+        # 각 관점별 요약 (해당 성향 기사가 없어도 전체 기사로 그 관점 요약 생성)
+        all_articles = cluster_info['all_articles']
         for stance in ['progressive', 'conservative', 'neutral']:
-            if stance in cluster_info['articles_by_stance']:
-                print(f"  - {self.stance_mapping[stance]} 관점 요약...")
-                summary = self._summarize_perspective(
-                    stance,
-                    cluster_info['articles_by_stance'][stance]
-                )
-                summaries['summaries'][stance] = summary
-            else:
+            articles = cluster_info['articles_by_stance'].get(stance) or all_articles
+            if not articles:
                 summaries['summaries'][stance] = None
+                continue
+            print(f"  - {self.stance_mapping[stance]} 관점 요약...")
+            summary = self._summarize_perspective(stance, articles)
+            summaries['summaries'][stance] = summary
         
         # 전체 요약
         print(f"  - 전체 요약...")

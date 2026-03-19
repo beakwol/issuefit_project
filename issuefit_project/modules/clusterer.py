@@ -116,12 +116,12 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     # 4. HDBSCAN 클러스터링
     print(f"\n>>> HDBSCAN 클러스터링 중...")
     
-    # 클러스터 품질: 최소 4개로 올려 이슈 섞임 방지 (2~3개는 이질 기사가 잘못 묶일 수 있음)
+    # 이슈 2~4개 목표: 최소 클러스터 크기를 3으로 완화
     if n_samples < 8:
         min_cluster_size = 3
         min_samples = 2
     else:
-        min_cluster_size = max(4, int(n_samples * 0.1))
+        min_cluster_size = max(3, min(5, int(n_samples * 0.08)))
         min_samples = max(2, min_cluster_size // 2)
     
     clusterer = hdbscan.HDBSCAN(
@@ -152,17 +152,19 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     clustered_df = df[df['cluster_id'] != -1].copy()
     clustered_clusters = sorted([c for c in clustered_df['cluster_id'].unique()])
     
-    # 일관성 낮은 클러스터를 노이즈로 재분류 (threshold 상향으로 이질 기사 혼합 방지)
+    # 이슈 2~4개 목표: 클러스터가 2~4개면 일관성 검사 생략, 그 외에만 노이즈 재분류
     low_quality_clusters = []
-    for cluster_id in clustered_clusters:
-        cluster_data = clustered_df[clustered_df['cluster_id'] == cluster_id]
-        if not _check_cluster_consistency(cluster_data, threshold=0.7):
-            low_quality_clusters.append(cluster_id)
-            clustered_df.loc[clustered_df['cluster_id'] == cluster_id, 'cluster_id'] = -1
-            df.loc[df['cluster_id'] == cluster_id, 'cluster_id'] = -1  # 원본 df에도 반영
-    
-    if low_quality_clusters:
-        print(f"  ⚠️ 일관성 낮은 클러스터 {len(low_quality_clusters)}개를 노이즈로 재분류했습니다.")
+    if not (2 <= len(clustered_clusters) <= 4):
+        for cluster_id in clustered_clusters:
+            cluster_data = clustered_df[clustered_df['cluster_id'] == cluster_id]
+            if not _check_cluster_consistency(cluster_data, threshold=0.4):
+                low_quality_clusters.append(cluster_id)
+                clustered_df.loc[clustered_df['cluster_id'] == cluster_id, 'cluster_id'] = -1
+                df.loc[df['cluster_id'] == cluster_id, 'cluster_id'] = -1
+        if low_quality_clusters:
+            print(f"  ⚠️ 일관성 낮은 클러스터 {len(low_quality_clusters)}개를 노이즈로 재분류했습니다.")
+    else:
+        print(f"  → 이슈 {len(clustered_clusters)}개 (2~4개 목표 충족, 일관성 검사 생략)")
     
     # 재분류 후 클러스터 목록 업데이트
     clustered_df = clustered_df[clustered_df['cluster_id'] != -1]
@@ -171,13 +173,20 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     
     print(f"✅ 최종 클러스터 수: {num_issues}개")
     
-    # 각 클러스터에 레이블 부여 (대표 제목 또는 본문 기반 키워드)
+    # 각 클러스터에 레이블 부여 (브랜딩/고정 문구는 제외)
     cluster_labels_dict = {}
+    bad_title_tokens = ("창간", "경향신문", "연재", "뉴스레터")
     for cluster_id in clustered_clusters:
         cluster_data = clustered_df[clustered_df['cluster_id'] == cluster_id]
-        # 제목이 비어있으면 본문에서 키워드 추출해서 레이블로 사용
-        representative_title = max(cluster_data['title'].astype(str), key=len)
-        if not representative_title or len(representative_title.strip()) < 5:
+        titles = [t.strip() for t in cluster_data['title'].fillna('').astype(str).tolist()]
+        titles = [t for t in titles if len(t) >= 6 and not any(tok in t for tok in bad_title_tokens)]
+
+        representative_title = ""
+        if titles:
+            title_counts = Counter(titles)
+            representative_title = max(title_counts.items(), key=lambda x: (x[1], len(x[0])))[0]
+
+        if not representative_title:
             keywords = _get_cluster_keywords(cluster_data, top_n=3)
             representative_title = ' '.join(keywords) if keywords else f"이슈 {cluster_id}"
         if len(representative_title) > 50:
@@ -239,7 +248,7 @@ def _check_cluster_consistency(cluster_data, threshold=0.7):
     if len(keywords) < 1:
         return False
     
-    # 가장 대표적인 키워드(상위 1개)가 70% 이상 기사에 있어야 같은 이슈
+    # 대표 키워드(상위 1개)가 threshold 비율 이상 기사에 있으면 같은 이슈로 인정
     top1 = keywords[0]
     match_count = 0
     for _, row in cluster_data.iterrows():
@@ -248,7 +257,6 @@ def _check_cluster_consistency(cluster_data, threshold=0.7):
             match_count += 1
     
     ratio = match_count / len(cluster_data)
-    # 70% 미만이면 이질 기사 섞인 클러스터로 판단
     return ratio >= threshold
 
 
