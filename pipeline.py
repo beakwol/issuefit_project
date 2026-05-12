@@ -45,6 +45,89 @@ def create_directories():
         print(f"✅ {folder}")
 
 
+# ─────────────────────────────────────────────────────────────────
+# 단계 의존성 검증 헬퍼
+#
+# 파이프라인 각 단계는 이전 단계의 출력을 입력으로 받는다.
+# 사용자가 중간 단계를 건너뛰면(예: --steps 1,3,4) Step 1로 새로
+# 만든 데이터가 Step 3의 입력에 반영되지 않은 채 stale 데이터로
+# 작업하는 문제가 생긴다. 아래 헬퍼는 이를 탐지/경고/자동복구한다.
+# ─────────────────────────────────────────────────────────────────
+
+DEFAULT_PATHS = {
+    '1': 'data/1_crawled/news.jsonl',
+    '2': 'data/2_clustered/clustered.jsonl',
+    '3': 'data/3_classified/classified.jsonl',
+    '4': 'data/4_summarized/summaries.json',
+}
+
+STEP_NAMES = {
+    '1': '크롤링',
+    '2': '클러스터링',
+    '3': '분류',
+    '4': '요약',
+}
+
+
+def _is_stale(input_path: str, reference_path: str) -> bool:
+    """input_path 가 reference_path 보다 오래되었으면 True."""
+    if not os.path.exists(input_path) or not os.path.exists(reference_path):
+        return False
+    return os.path.getmtime(input_path) < os.path.getmtime(reference_path)
+
+
+def _ensure_input_fresh(step, input_path, prev_step, executed, auto_deps,
+                        run_prev_callable=None, reference_path=None):
+    """
+    Step `step` 실행 전에 입력 파일을 검증.
+
+    Args:
+        step: 현재 실행하려는 단계 번호 ('2','3','4')
+        input_path: 현재 단계의 입력 = 이전 단계(prev_step)의 출력
+        prev_step: 직전 단계 번호
+        executed: 이번 실행에서 이미 수행된 단계 번호 집합
+        auto_deps: True 면 누락/stale 시 prev 단계를 자동 실행
+        run_prev_callable: prev 단계를 실행하는 콜러블
+        reference_path: stale 판단 기준 파일 (보통 prev-prev 단계의 출력).
+            None 이면 stale 검사 생략 (입력 존재만 확인).
+    """
+    # ① 입력 파일 없음
+    if not os.path.exists(input_path):
+        if auto_deps and run_prev_callable is not None:
+            print(f"\n🔁 [{step}단계 가드] 입력 파일이 없습니다: {input_path}")
+            print(f"   --auto-deps 옵션에 따라 {prev_step}단계({STEP_NAMES[prev_step]})를 먼저 실행합니다.")
+            run_prev_callable()
+            executed.add(prev_step)
+        else:
+            raise FileNotFoundError(
+                f"\n❌ [{step}단계 가드] 입력 파일을 찾을 수 없습니다: {input_path}\n"
+                f"   → 먼저 {prev_step}단계({STEP_NAMES[prev_step]})를 실행하거나,\n"
+                f"     --auto-deps 옵션을 추가해 자동으로 이전 단계를 실행하세요."
+            )
+        return
+
+    # ② stale (reference_path 보다 오래됨) + 이번 실행에서 prev 미수행
+    if (reference_path
+            and prev_step not in executed
+            and _is_stale(input_path, reference_path)):
+        in_t = datetime.fromtimestamp(os.path.getmtime(input_path))
+        ref_t = datetime.fromtimestamp(os.path.getmtime(reference_path))
+        warning = (
+            f"\n⚠️  [{step}단계 가드] 입력 파일이 더 이전 단계의 출력보다 오래되었습니다.\n"
+            f"   입력 : {input_path}  (mtime: {in_t:%Y-%m-%d %H:%M:%S})\n"
+            f"   기준 : {reference_path}  (mtime: {ref_t:%Y-%m-%d %H:%M:%S})\n"
+            f"   → {prev_step}단계({STEP_NAMES[prev_step]})를 다시 돌리지 않으면 새 데이터가 반영되지 않습니다."
+        )
+        if auto_deps and run_prev_callable is not None:
+            print(warning)
+            print(f"   --auto-deps 옵션에 따라 {prev_step}단계({STEP_NAMES[prev_step]})를 먼저 실행합니다.")
+            run_prev_callable()
+            executed.add(prev_step)
+        else:
+            print(warning)
+            print(f"   해결: --steps 에 {prev_step} 을 포함하거나, --auto-deps 옵션을 추가하세요.")
+
+
 def step1_crawling(keywords, max_per_keyword=100, all_sources=False, balanced_crawl=True):
     """
     Step 1: 크롤링 (clawler_ver2 - 진보/중도/보수 11곳 균형 수집)
@@ -315,6 +398,12 @@ def main():
         action='store_true',
         help='균형 크롤링 비활성화 (기존 주요 언론사 방식)'
     )
+    parser.add_argument(
+        '--auto-deps',
+        action='store_true',
+        help='입력 파일이 없거나 stale 하면 누락된 이전 단계를 자동으로 실행한다 '
+             '(기본: 경고만 출력하고 계속 진행)'
+    )
     
     args = parser.parse_args()
     
@@ -331,36 +420,76 @@ def main():
     print(f"\\n🚀 실행 단계: {', '.join(steps)}")
     
     # 파일 경로 추적
-    crawled_file = 'data/1_crawled/news.jsonl'
-    clustered_file = 'data/2_clustered/clustered.jsonl'
-    classified_file = 'data/3_classified/classified.jsonl'
-    summarized_file = 'data/4_summarized/summaries.json'
-    
+    crawled_file = DEFAULT_PATHS['1']
+    clustered_file = DEFAULT_PATHS['2']
+    classified_file = DEFAULT_PATHS['3']
+    summarized_file = DEFAULT_PATHS['4']
+
+    # 이번 실행에서 실제로 수행된 단계 (가드가 신선도 판단에 사용)
+    executed = set()
+
+    # 단계별 실행 함수 (auto-deps 가 호출할 수 있도록 클로저로 저장)
+    def _run_step1():
+        nonlocal crawled_file
+        crawled_file = step1_crawling(
+            args.keywords, args.max_articles,
+            all_sources=args.all_sources,
+            balanced_crawl=not args.all_sources and not args.no_balanced
+        )
+        print(f"\n✅ Step 1 완료: {crawled_file}")
+
+    def _run_step2():
+        nonlocal clustered_file
+        clustered_file = step2_clustering(crawled_file)
+        print(f"\n✅ Step 2 완료: {clustered_file}")
+
+    def _run_step3():
+        nonlocal classified_file
+        classified_file = step3_classification(
+            clustered_file,
+            args.model_dir,
+            args.device,
+            args.batch_size,
+            mock=args.mock_classify
+        )
+        print(f"\n✅ Step 3 완료: {classified_file}")
+
     # 단계별 실행
     try:
         if '1' in steps:
-            crawled_file = step1_crawling(
-                args.keywords, args.max_articles,
-                all_sources=args.all_sources,
-                balanced_crawl=not args.all_sources and not args.no_balanced
-            )
-            print(f"\\n✅ Step 1 완료: {crawled_file}")
-        
+            _run_step1()
+            executed.add('1')
+
         if '2' in steps:
-            clustered_file = step2_clustering(crawled_file)
-            print(f"\\n✅ Step 2 완료: {clustered_file}")
-        
-        if '3' in steps:
-            classified_file = step3_classification(
-                clustered_file,
-                args.model_dir,
-                args.device,
-                args.batch_size,
-                mock=args.mock_classify
+            # Step 2 입력은 Step 1 출력. Step 1 은 외부 데이터라 stale 비교 불필요.
+            _ensure_input_fresh(
+                step='2', input_path=crawled_file, prev_step='1',
+                executed=executed, auto_deps=args.auto_deps,
+                run_prev_callable=_run_step1, reference_path=None,
             )
-            print(f"\\n✅ Step 3 완료: {classified_file}")
-        
+            _run_step2()
+            executed.add('2')
+
+        if '3' in steps:
+            # Step 3 입력(clustered.jsonl)이 Step 1 출력(news.jsonl)보다
+            # 오래되었으면 Step 2 가 새 데이터를 반영하지 않은 stale 상태.
+            _ensure_input_fresh(
+                step='3', input_path=clustered_file, prev_step='2',
+                executed=executed, auto_deps=args.auto_deps,
+                run_prev_callable=_run_step2, reference_path=crawled_file,
+            )
+            _run_step3()
+            executed.add('3')
+
         if '4' in steps:
+            # Step 4 입력(classified.jsonl)이 Step 2 출력(clustered.jsonl)보다
+            # 오래되었으면 Step 3 가 새 클러스터를 반영하지 않은 stale 상태.
+            _ensure_input_fresh(
+                step='4', input_path=classified_file, prev_step='3',
+                executed=executed, auto_deps=args.auto_deps,
+                run_prev_callable=_run_step3, reference_path=clustered_file,
+            )
+
             if args.skip_summarize:
                 # 요약 건너뛰기: 플레이스홀더 summaries.json 생성
                 from collections import defaultdict
@@ -380,8 +509,9 @@ def main():
                 print(f"\\n✅ Step 4 건너뜀 (플레이스홀더 생성): {summarized_file}")
             else:
                 summarized_file = step4_summarization(classified_file, args.ollama_model)
-                print(f"\\n✅ Step 4 완료: {summarized_file}")
-        
+                print(f"\n✅ Step 4 완료: {summarized_file}")
+            executed.add('4')
+
         # 최종 결과
         print("\\n" + "="*70)
         print("🎉 파이프라인 완료!")

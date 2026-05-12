@@ -71,10 +71,13 @@ class PoliticalNewsSummarizer:
         )
     
     def _group_by_cluster(self, df: pd.DataFrame) -> Dict:
-        """클러스터 및 정치성향별로 그룹화"""
+        """클러스터 및 정치성향별로 그룹화 (HDBSCAN 노이즈 클러스터 -1 은 제외)"""
         grouped = {}
         
         for cluster_id in df['cluster_id'].unique():
+            # 노이즈 클러스터(-1)는 같은 이슈가 아니므로 LLM 요약 대상에서 제외
+            if cluster_id is None or int(cluster_id) == -1:
+                continue
             cluster_df = df[df['cluster_id'] == cluster_id]
             
             cluster_info = {

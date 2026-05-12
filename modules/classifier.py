@@ -130,13 +130,41 @@ class PoliticalClassifier:
         """
         self.device = device if torch.cuda.is_available() else 'cpu'
         print(f"🔧 디바이스: {self.device}")
-        
+
         # 모델 로드
         self.model, self.tokenizer, self.config, self.reverse_label_mapping = \
             self._load_model(model_dir)
-        
-        # 라벨 매핑
-        self.label_names = {0: 'progressive', 1: 'conservative', 2: 'neutral'}
+
+        # 라벨 매핑: config.json 의 label_names 를 우선 사용하여 학습 시
+        # 클래스 인덱스 ↔ 정치 성향 매핑이 어긋나지 않도록 한다.
+        # 한글 라벨은 영문(progressive/neutral/conservative)으로 정규화한다.
+        self.label_names = self._build_label_names(self.config)
+
+    @staticmethod
+    def _build_label_names(config):
+        """config.label_names 를 영문 키로 정규화. 누락/오타가 있으면 안전한 기본값."""
+        # 한국어 → 영문 정규화 사전 (학습 시 다양한 표기 허용)
+        ko_to_en = {
+            '진보': 'progressive',
+            '중도': 'neutral', '중립': 'neutral',
+            '보수': 'conservative',
+        }
+        raw = (config or {}).get('label_names')
+        if isinstance(raw, dict) and raw:
+            try:
+                mapping = {}
+                for k, v in raw.items():
+                    idx = int(k)
+                    label = str(v).strip()
+                    mapping[idx] = ko_to_en.get(label, label.lower())
+                # 0/1/2 가 모두 채워졌는지 확인
+                if all(i in mapping for i in (0, 1, 2)):
+                    return mapping
+            except (ValueError, TypeError):
+                pass
+        # Fallback: 가장 흔한 학습 관례 (0=진보, 1=중립, 2=보수)
+        print("⚠️  config.label_names 를 읽지 못해 기본 매핑(0=progressive, 1=neutral, 2=conservative)을 사용합니다.")
+        return {0: 'progressive', 1: 'neutral', 2: 'conservative'}
     
     def _load_model(self, model_dir):
         """모델 로드 (자동 형식 감지)"""
@@ -452,43 +480,4 @@ class PoliticalClassifier:
             if is_empty:
                 label = 'unknown'
             else:
-                label = self.label_names.get(self.reverse_label_mapping[pred_idx], 'unknown')
-            stance_counts[label] = stance_counts.get(label, 0) + 1
-        
-        print("\n📊 정치성향 분포:")
-        total = len(articles)
-        for stance in ['progressive', 'conservative', 'neutral', 'unknown']:
-            count = stance_counts.get(stance, 0)
-            if count > 0:
-                print(f"   {stance}: {count:,}개 ({count/total*100:.1f}%)")
-        
-        print("\n" + "="*70)
-        print("✅ 분류 완료!")
-        print("="*70)
-        
-        return output_jsonl
-
-
-if __name__ == "__main__":
-    # 테스트 코드
-    import argparse
-    
-    parser = argparse.ArgumentParser(description='정치 성향 분류')
-    parser.add_argument('--input', '-i', required=True, help='입력 JSONL 파일')
-    parser.add_argument('--output', '-o', required=True, help='출력 JSONL 파일')
-    parser.add_argument('--model_dir', '-m', required=True, help='모델 디렉토리')
-    parser.add_argument('--batch_size', type=int, default=32, help='배치 크기')
-    parser.add_argument('--device', default='cuda', help='디바이스 (cuda/cpu)')
-    
-    args = parser.parse_args()
-    
-    classifier = PoliticalClassifier(
-        model_dir=args.model_dir,
-        device=args.device
-    )
-    
-    classifier.classify_jsonl(
-        input_jsonl=args.input,
-        output_jsonl=args.output,
-        batch_size=args.batch_size
-    )
+                label = se
