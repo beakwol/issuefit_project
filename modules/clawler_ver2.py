@@ -2,7 +2,7 @@ import os
 import re
 import requests
 from bs4 import BeautifulSoup
-from urllib.parse import quote, urljoin
+from urllib.parse import urljoin
 import json
 import time
 import logging
@@ -172,7 +172,7 @@ class PoliticsNewsCrawler:
         url = "https://openapi.naver.com/v1/search/news.json"
         
         params = {
-            "query": quote(keyword),
+            "query": keyword,
             "display": min(display, 100),
             "start": max(1, min(start, 1000)),  # 1~1000 범위 제한
             "sort": sort

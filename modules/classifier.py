@@ -480,4 +480,43 @@ class PoliticalClassifier:
             if is_empty:
                 label = 'unknown'
             else:
-                label = se
+                label = self.label_names.get(self.reverse_label_mapping[pred_idx], 'unknown')
+            stance_counts[label] = stance_counts.get(label, 0) + 1
+
+        print("\n📊 정치성향 분포:")
+        total = len(articles)
+        for stance in ['progressive', 'conservative', 'neutral', 'unknown']:
+            count = stance_counts.get(stance, 0)
+            if count > 0:
+                print(f"   {stance}: {count:,}개 ({count/total*100:.1f}%)")
+
+        print("\n" + "="*70)
+        print("✅ 분류 완료!")
+        print("="*70)
+
+        return output_jsonl
+
+
+if __name__ == "__main__":
+    # 테스트 코드
+    import argparse
+
+    parser = argparse.ArgumentParser(description='정치 성향 분류')
+    parser.add_argument('--input', '-i', required=True, help='입력 JSONL 파일')
+    parser.add_argument('--output', '-o', required=True, help='출력 JSONL 파일')
+    parser.add_argument('--model_dir', '-m', required=True, help='모델 디렉토리')
+    parser.add_argument('--batch_size', type=int, default=32, help='배치 크기')
+    parser.add_argument('--device', default='cuda', help='디바이스 (cuda/cpu)')
+
+    args = parser.parse_args()
+
+    classifier = PoliticalClassifier(
+        model_dir=args.model_dir,
+        device=args.device
+    )
+
+    classifier.classify_jsonl(
+        input_jsonl=args.input,
+        output_jsonl=args.output,
+        batch_size=args.batch_size
+    )
