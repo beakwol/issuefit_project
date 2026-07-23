@@ -363,18 +363,24 @@ class PoliticsNewsCrawler:
             ('meta[property="article:published_time"]', 'content'),
             ('meta[name="publish_date"]', 'content'),
             ('meta[property="og:published_time"]', 'content'),
-            ('.media_end_head_info_datestamp em', None),
+            # 네이버 뉴스: '.media_end_head_info_datestamp em'은 "입력"/"수정" 라벨
+            # 텍스트만 담고 있어 실제 날짜가 아님. 실제 값은 형제 span의
+            # data-date-time 속성(예: "2025-10-04 20:07:58")에 있음.
+            ('.media_end_head_info_datestamp_time._ARTICLE_DATE_TIME', 'data-date-time'),
             ('.times', None),
         ]
-        
+
         for selector, attr in date_selectors:
             if attr:
                 element = soup.select_one(selector)
                 if element and element.get(attr):
                     date_str = element.get(attr)
-                    # ISO 형식에서 날짜만 추출 (예: 2024-01-01T12:00:00 -> 2024-01-01)
+                    # ISO/공백 구분 형식에서 날짜만 추출
+                    # (예: 2024-01-01T12:00:00 -> 2024-01-01, 2024-01-01 12:00:00 -> 2024-01-01)
                     if 'T' in date_str:
                         date_str = date_str.split('T')[0]
+                    elif ' ' in date_str:
+                        date_str = date_str.split(' ')[0]
                     return date_str
             else:
                 element = soup.select_one(selector)
