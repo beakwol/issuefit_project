@@ -71,9 +71,9 @@ TF-IDF + UMAP 차원 축소 + HDBSCAN 밀도 기반 클러스터링으로, **사
 
 ```
    ┌──────────────────┐
-   │ ① 크롤링          │  modules/clawler_ver2.py
-   │ NAVER API + 11개  │  → data/1_crawled/news.jsonl
-   │ 균형 언론사 수집   │
+   │ ① 크롤링          │  modules/clawler_ver2.py (crawl_daily.py 또는 pipeline.py)
+   │ NAVER API + 11개  │  → data/1_crawled/daily_accum.jsonl (전체 누적, crawled_date 태그)
+   │ 균형 언론사 수집   │  → data/1_crawled/news.jsonl (그중 최신 crawled_date 배치만)
    └─────────┬────────┘
              ▼
    ┌──────────────────┐
@@ -100,39 +100,51 @@ TF-IDF + UMAP 차원 축소 + HDBSCAN 밀도 기반 클러스터링으로, **사
    └──────────────────┘
 ```
 
+> `python run_all.py` 하나로 ①~⑤를 순서대로 실행 (Docker가 아닌 로컬 실행 기준). 단, 마지막 크롤링이 1시간 이내면 ①~④는 건너뛰고 바로 ⑤ Streamlit UI 만 띄운다. 자세한 옵션은 [로컬 직접 실행](#-로컬-직접-실행) 참고.
+
 ---
 
 ## 📁 폴더 구조
 
 ```
 issuefit_project/
-├── app.py                      # Streamlit 웹 UI (메인 진입점)
+├── app.py                      # Streamlit 웹 UI (읽기 전용 - 파이프라인을 직접 실행하지 않음)
 ├── pipeline.py                 # 1~4단계 통합 실행 CLI
-├── requirements.txt            # Python 의존성
+├── run_all.py                  # 파이프라인 + Streamlit 앱을 명령어 한 번으로 실행
+├── crawl_daily.py              # 경량 크롤러 (torch/sklearn 등 무거운 의존성 불필요, 크론용)
+├── requirements.txt            # Python 의존성 (전체)
+├── requirements-crawler.txt    # crawl_daily.py 전용 최소 의존성
 │
 ├── modules/                    # 핵심 모듈
 │   ├── __init__.py
-│   ├── clawler_ver2.py         # ① 11개 언론사 균형 크롤러
+│   ├── clawler_ver2.py         # ① 11개 언론사 균형 크롤러 + 누적/최신배치 선택 헬퍼
 │   ├── clusterer.py            # ② TF-IDF + UMAP + HDBSCAN
 │   ├── classifier.py           # ③ KoBigBird + TextCNN 분류기
 │   └── summarizer.py           # ④ Ollama 다관점 요약기
 │
 ├── models/
-│   └── political_classifier/   # 분류 모델 (config·tokenizer만 포함)
+│   ├── kobigbird-bert-base/    # 분류기 베이스 모델 (tokenizer 등, 가중치는 별도 배치)
+│   └── political_classifier/   # 파인튜닝된 분류 모델 (config·tokenizer만 포함)
 │       ├── config.json
 │       ├── label_mapping.json
 │       ├── model.safetensors   #  ⚠️ 별도 다운로드 필요 (460MB)
 │       └── tokenizer/
 │
 ├── data/                       # 파이프라인 단계별 산출물
-│   ├── 1_crawled/news.jsonl
+│   ├── 1_crawled/
+│   │   ├── daily_accum.jsonl       # 전체 누적 크롤링 저장소 (crawled_date 태그, url 중복 제거)
+│   │   ├── daily_accum_log.jsonl   # 실행별 로그 (run_date, new_articles, total_accumulated)
+│   │   └── news.jsonl              # daily_accum.jsonl 중 최신 crawled_date 배치 (step2 입력)
 │   ├── 2_clustered/clustered.jsonl
 │   ├── 3_classified/classified.jsonl
 │   ├── 3_classified/test_classified.jsonl   # UI 테스트용
 │   └── 4_summarized/summaries.json
 │
 ├── docs/
-│   └── paper_summary.md        # 논문 기반 설계 노트
+│   ├── paper_summary.md        # 논문 기반 설계 노트
+│   └── figma_design_brief.md   # Figma AI 디자인 프롬프트
+│
+├── validation_package/         # 외부 전달/검증용 독립 패키지 (분류기·클러스터링 코드+모델+평가 결과 사본)
 │
 ├── Dockerfile                  # 앱 컨테이너 빌드
 ├── docker-compose.yml          # 로컬 빌드용 (앱+Ollama)
@@ -253,11 +265,20 @@ cp .env.example .env
 ### 4. 실행
 
 ```bash
-# 전체 파이프라인 (클러스터링 제외; 1·3·4단계)
-python pipeline.py --steps 1,3,4
+# 가장 간단한 방법: 크롤링부터 앱 실행까지 한 번에
+python run_all.py
+# → 마지막 크롤링(data/1_crawled/news.jsonl 기준)이 1시간 이내면
+#   파이프라인은 건너뛰고 바로 앱만 띄운다. 강제로 다시 돌리려면:
+python run_all.py --force
+# 데이터만 준비하고 앱은 띄우지 않으려면:
+python run_all.py --no-app
 
-# Streamlit UI
+# 또는 단계별로 직접 제어
+python pipeline.py --steps 1,2,3,4
 streamlit run app.py
+
+# 무거운 의존성 없이 크롤링(누적)만 따로 돌리고 싶다면 (크론 등)
+python crawl_daily.py
 ```
 
 ---
@@ -274,9 +295,12 @@ python pipeline.py --steps 1 \
   --max-articles 100
 ```
 
-- 11개 언론사에서 키워드별 기사를 균형 수집 (성향 라벨 자동 부여)
-- 출력 → `data/1_crawled/news.jsonl`
+- 11개 언론사에서 키워드별 기사를 균형 수집 (성향 라벨 자동 부여), 부족하면 전체 언론사 → 키워드 확장 순으로 자동 보완
+- url 기준 중복 제거 후 `data/1_crawled/daily_accum.jsonl` 에 append (크롤링된 날짜를 `crawled_date` 로 태그, 실행 로그는 `daily_accum_log.jsonl`)
+- 그중 **가장 최근 `crawled_date` 배치만** 골라 `data/1_crawled/news.jsonl` 로 내보냄 → Step 2 이후는 이 파일을 입력으로 사용
+  - 오늘 크롤링분이 있으면 오늘 것, 없으면(예: 이번 실행에서 수집 결과가 0건) 자동으로 마지막 크롤링 성공 날짜의 기사로 대체됨
 - 옵션: `--all-sources` (필터 해제) · `--no-balanced` (균형 모드 비활성화)
+- **`crawl_daily.py`**: 위와 동일한 누적 로직을 공유하는 경량 버전. torch/sklearn 등 무거운 의존성 없이 `requests`/`beautifulsoup4`/`python-dotenv` 만으로 실행 가능해서, 무거운 ML 서버가 아닌 곳(크론 등)에서 크롤링만 주기적으로 돌릴 때 사용한다.
 
 ### Step 2 · 이슈 클러스터링
 
@@ -391,11 +415,14 @@ CRAWL_DELAY_SECONDS=0.5
 
 ## 📊 데이터 흐름과 스키마
 
-### ① Crawled · `data/1_crawled/news.jsonl`
+### ① Crawled · `data/1_crawled/daily_accum.jsonl` → `news.jsonl`
+
+`daily_accum.jsonl`(전체 누적 저장소)과 `news.jsonl`(최신 배치 사본)은 같은 행 구조를 쓴다. `crawled_date`는 accum 파일에만 붙는 태그로, 어느 배치가 최신인지 판단하는 데 쓰인다.
 
 ```json
-{"title": "...", "content": "...", "url": "...", "published_at": "...",
- "thumbnail": null, "source": "한겨레", "media_stance": "progressive"}
+{"title": "...", "content": "...", "url": "...", "published_at": "2026-07-29",
+ "thumbnail": null, "source": "한겨레", "media_stance": "progressive",
+ "crawled_date": "2026-07-29"}
 ```
 
 ### ② Clustered · `data/2_clustered/clustered.jsonl`
@@ -404,4 +431,67 @@ CRAWL_DELAY_SECONDS=0.5
 {"title": "...", "content": "...", "cluster_id": 0, "cluster_label": "..."}
 ```
 
-### ③ Classified · `data/3_classified/clas
+### ③ Classified · `data/3_classified/classified.jsonl`
+
+```json
+{"title": "...", "content": "...", "cluster_id": 0, "cluster_label": "...",
+ "political_stance": "progressive", "stance_confidence": 0.83}
+```
+
+### ④ Summarized · `data/4_summarized/summaries.json`
+
+```json
+{
+  "0": {
+    "cluster_label": "...",
+    "article_count": 12,
+    "summaries": {
+      "progressive": "...",
+      "conservative": "...",
+      "neutral": "...",
+      "overall": "..."
+    }
+  }
+}
+```
+
+---
+
+## ❓ 문제 해결 (FAQ)
+
+### Q: `app.py`를 실행하면 크롤링부터 자동으로 다 돌아가나요?
+**A:** 아니요. `app.py`는 `data/3_classified/classified.jsonl`, `data/4_summarized/summaries.json`을 **읽기만** 하는 대시보드입니다. 새 데이터를 반영하려면 먼저 `python run_all.py`(또는 `python pipeline.py`)로 파이프라인을 돌려야 합니다.
+
+### Q: 매일 크롤링했는데 앱에 최신 기사가 안 보여요.
+**A:** 크롤링(`crawl_daily.py` 또는 파이프라인 Step 1)은 `data/1_crawled/news.jsonl`까지만 갱신합니다. 클러스터링·분류·요약(Step 2~4)을 다시 돌려야 `classified.jsonl`/`summaries.json`이 갱신되고 앱에 반영됩니다. `python run_all.py`를 쓰면 이 과정을 한 번에 처리합니다.
+
+### Q: GPU가 없는데 분류 단계가 되나요?
+**A:** 네. `--device cpu` 옵션을 쓰면 됩니다 (`python pipeline.py --steps 3 --device cpu`). 속도만 느려질 뿐 정상 동작합니다.
+
+### Q: Ollama 없이 테스트하려면?
+**A:** `--skip-summarize` 옵션을 쓰면 요약 대신 플레이스홀더 `summaries.json`을 생성합니다. 분류만 건너뛰고 싶다면 `--mock-classify`(모델 없이 전부 neutral로 통과)를 쓰세요.
+
+### Q: 클러스터링은 왜 별도 단계인가요?
+**A:** `umap-learn`, `hdbscan` 등 크롤링과 별개인 무거운 의존성이 필요하고, 데이터 양에 따라 하이퍼파라미터(`min_cluster_size` 등) 튜닝이 필요할 수 있어 독립 단계로 분리했습니다.
+
+### Q: 네이버 API 키가 꼭 필요한가요?
+**A:** 크롤링(Step 1, `crawl_daily.py` 포함)에는 필요합니다. 이미 만들어진 데이터로 UI만 둘러보거나 Step 2~4만 재실행할 거라면 필요 없습니다.
+
+### Q: `validation_package/` 폴더는 뭔가요?
+**A:** 분류기·클러스터링 검증 결과를 외부에 전달하기 위해 코드·모델·평가 데이터를 한 곳에 모아둔 독립 패키지입니다. 앱 실행에는 쓰이지 않으며, 자체 `README.md`/`requirements.txt`를 따로 갖고 있습니다.
+
+---
+
+## 🤝 기여
+
+문제를 발견하거나 개선 아이디어가 있으면 이슈를 등록해주세요!
+
+---
+
+## 📄 라이선스
+
+MIT License
+
+---
+
+**IssueFit** | Made with ❤️

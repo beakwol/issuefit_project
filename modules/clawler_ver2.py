@@ -6,7 +6,7 @@ from urllib.parse import urljoin
 import json
 import time
 import logging
-from datetime import datetime
+from datetime import datetime, date
 from typing import List, Dict, Optional
 
 try:
@@ -31,7 +31,7 @@ BALANCED_SOURCES = set(
     + MEDIA_BY_STANCE["conservative"]
 )
 
-# 도메인 → 언론사 매핑 (URL 사전 필터용)
+# 도메인 -> 언론사 매핑 (URL 사전 필터용)
 DOMAIN_TO_SOURCE = {
     "hani.co.kr": "한겨레",
     "khan.co.kr": "경향신문",
@@ -62,7 +62,7 @@ DOMAIN_TO_SOURCE = {
 # 주요 언론사 화이트리스트 (전체 - all_sources 모드용)
 ALLOWED_NEWS_DOMAINS = set(DOMAIN_TO_SOURCE.keys())
 
-# 네이버 뉴스 URL 미디어 코드 → 언론사 매핑
+# 네이버 뉴스 URL 미디어 코드 -> 언론사 매핑
 NAVER_MEDIA_CODE_TO_SOURCE = {
     "001": "연합뉴스",
     "002": "매일경제",
@@ -109,7 +109,7 @@ POLITICS_KEYWORDS = (
     "영수회담", "국정농단", "여론조사", "지지율", "민주당", "국민의힘",
 )
 
-# 언론사 정치면 직접 크롤링용 설정 (목록 URL → 기사 링크 추출)
+# 언론사 정치면 직접 크롤링용 설정 (목록 URL -> 기사 링크 추출)
 OUTLET_POLITICS = {
     "한겨레": {
         "list_url": "https://www.hani.co.kr/arti/politics.html",
@@ -269,7 +269,7 @@ class PoliticsNewsCrawler:
         }
     
     def _extract_title(self, soup: BeautifulSoup) -> Optional[str]:
-        """제목 추출 (og:title → DOM 셀렉터 → 본문 첫줄 fallback)"""
+        """제목 추출 (og:title -> DOM 셀렉터 -> 본문 첫줄 fallback)"""
         # 1) og:title 메타 태그 (네이버 뉴스 등에서 보통 포함)
         og_title = soup.select_one('meta[property="og:title"]')
         if og_title and og_title.get('content'):
@@ -478,7 +478,7 @@ class PoliticsNewsCrawler:
         if balanced_crawl:
             max_per_source = max(2, (max_articles + len(BALANCED_SOURCES) - 1) // len(BALANCED_SOURCES))
         elif not allowed_sources_only:
-            max_per_source = 2  # 이슈당 언론사별 최대 2개 → 다양한 언론사 확보
+            max_per_source = 2  # 이슈당 언론사별 최대 2개 -> 다양한 언론사 확보
         else:
             max_per_source = 9999
         
@@ -640,7 +640,7 @@ class PoliticsNewsCrawler:
         filter_political_content: bool = True,
     ) -> List[Dict]:
         """
-        지정한 언론사 정치면에서 직접 기사 수집 (목록 → 본문).
+        지정한 언론사 정치면에서 직접 기사 수집 (목록 -> 본문).
         
         Args:
             outlet_names: 언론사 이름 리스트 (예: ["한겨레", "조선일보", "한국일보"])
@@ -704,6 +704,147 @@ class PoliticsNewsCrawler:
             raise
 
 
+# ─────────────────────────────────────────────────────────────────
+# 누적 크롤링 저장소 헬퍼
+#
+# crawl_daily.py(경량 일일 크론)와 pipeline.py(전체 파이프라인)가
+# 공유하는 단일 크롤링 축적 로직. 두 진입점 모두 같은 누적 파일에
+# append 하고, 그중 "가장 최근 crawled_date" 배치만 골라 뒤 단계가
+# 쓰는 news.jsonl 로 내보낸다 (오늘자가 없으면 자동으로 마지막
+# 크롤링 성공일로 대체됨).
+# ─────────────────────────────────────────────────────────────────
+
+ACCUM_DEFAULT_PATH = "data/1_crawled/daily_accum.jsonl"
+ACCUM_LOG_DEFAULT_PATH = "data/1_crawled/daily_accum_log.jsonl"
+LATEST_BATCH_DEFAULT_PATH = "data/1_crawled/news.jsonl"
+
+
+def load_accum(path: str = ACCUM_DEFAULT_PATH) -> Tuple[List[Dict], Set[str]]:
+    """누적 크롤링 파일을 로드. (전체 행, url 집합) 반환. 빈 줄은 건너뜀."""
+    if not os.path.exists(path):
+        return [], set()
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            rows.append(json.loads(line))
+    return rows, {r["url"] for r in rows if r.get("url")}
+
+
+def append_accum(
+    new_rows: List[Dict],
+    path: str = ACCUM_DEFAULT_PATH,
+    log_path: str = ACCUM_LOG_DEFAULT_PATH,
+    prev_total: int = 0,
+) -> int:
+    """신규 기사를 누적 파일에 append 하고 실행 로그를 남긴다. 누적 총량을 반환."""
+    with open(path, "a", encoding="utf-8") as f:
+        for r in new_rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    total = prev_total + len(new_rows)
+    log_entry = {
+        "run_date": date.today().isoformat(),
+        "new_articles": len(new_rows),
+        "total_accumulated": total,
+    }
+    with open(log_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(log_entry, ensure_ascii=False) + "\n")
+    return total
+
+
+def select_latest_batch(rows: List[Dict]) -> Tuple[Optional[str], List[Dict]]:
+    """
+    crawled_date 가 가장 최근인 기사들만 선택.
+    오늘 크롤링분이 있으면 오늘 것, 없으면(크롤링 실패 등) 마지막으로
+    크롤링에 성공한 날짜의 기사들로 자동 대체된다.
+    crawled_date 태그가 없는(레거시) 행은 무시한다.
+    """
+    dated = [r for r in rows if r.get("crawled_date")]
+    if not dated:
+        return None, []
+    latest_date = max(r["crawled_date"] for r in dated)
+    return latest_date, [r for r in dated if r["crawled_date"] == latest_date]
+
+
+def write_jsonl(rows: List[Dict], path: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def crawl_with_fallback(
+    crawler: "PoliticsNewsCrawler",
+    keywords: List[str],
+    max_per_keyword: int = 100,
+    all_sources: bool = False,
+    balanced_crawl: bool = True,
+    target_total: int = 100,
+) -> List[Dict]:
+    """
+    균형(진보/중도/보수 11곳) 크롤링을 시도하고, 목표 수량(target_total)에
+    못 미치면 전체 언론사로, 그래도 부족하면 키워드를 확장해 채우는
+    크롤링 오케스트레이션. crawl_daily.py와 pipeline.py step1_crawling이
+    공유한다. 반환되는 각 기사 dict는 title/content/url/published_at/
+    thumbnail/source/media_stance 필드로 정규화되어 있다 (crawled_date는
+    호출자가 누적 여부를 판단해 붙인다).
+    """
+    all_articles: List[Dict] = []
+    seen_urls: Set[str] = set()
+    use_balanced = balanced_crawl and not all_sources
+
+    def _normalize(a: Dict) -> Dict:
+        return {
+            "title": a.get("title") or "",
+            "content": a.get("content") or "",
+            "url": a.get("url") or "",
+            "published_at": a.get("pubDate") or a.get("published_at", ""),
+            "thumbnail": None,
+            "source": a.get("source"),
+            "media_stance": a.get("media_stance"),
+        }
+
+    def _collect(keyword, max_articles, allowed_sources_only, balanced):
+        articles = crawler.crawl_politics_news(
+            keyword=keyword, max_articles=max_articles,
+            allowed_sources_only=allowed_sources_only, balanced_crawl=balanced,
+        )
+        for a in articles:
+            url = a.get("url")
+            if url and url not in seen_urls:
+                seen_urls.add(url)
+                all_articles.append(_normalize(a))
+        return len(articles)
+
+    for keyword in keywords:
+        logger.info(f"'{keyword}' 크롤링 중... (누적 {len(all_articles)}개)")
+        _collect(keyword, max_per_keyword, not all_sources, use_balanced)
+
+    # 균형 크롤링에서 0개 또는 목표 미만일 때 폴백: 전체 언론사로 확대
+    if use_balanced and len(all_articles) == 0:
+        logger.warning("균형 크롤링(11개 언론사)에서 기사 0건 -> 전체 언론사 방식으로 폴백")
+        seen_urls.clear()
+        all_articles.clear()
+        use_balanced = False
+        all_sources = True
+    elif len(all_articles) < target_total and not all_sources:
+        logger.warning(f"수집량 {len(all_articles)}개 < 목표 {target_total}개 -> 전체 언론사로 보완 크롤링")
+        all_sources = True
+
+    if (use_balanced and len(all_articles) == 0) or (len(all_articles) < target_total and all_sources):
+        fallback_keywords = ['정치', '국회', '대통령', '여야', '정당', '선거', '정책', '법안', '국정감사', '여론조사', '지지율', '국정']
+        for keyword in fallback_keywords:
+            if len(all_articles) >= target_total:
+                break
+            remain = target_total - len(all_articles)
+            _collect(keyword, min(max_per_keyword, max(remain, 50)), False, False)
+
+    logger.info(f"크롤링 오케스트레이션 완료: 총 {len(all_articles)}개")
+    return all_articles
+
+
 # 사용 예제
 if __name__ == "__main__":
     # .env 또는 환경 변수에서 API 키 로드
@@ -711,7 +852,7 @@ if __name__ == "__main__":
     NAVER_CLIENT_SECRET = os.getenv("NAVER_CLIENT_SECRET", "your_client_secret")
     
     if NAVER_CLIENT_ID == "your_client_id" or not NAVER_CLIENT_ID:
-        print("❌ .env 파일에 NAVER_CLIENT_ID, NAVER_CLIENT_SECRET을 설정해주세요.")
+        print(".env 파일에 NAVER_CLIENT_ID, NAVER_CLIENT_SECRET을 설정해주세요.")
         exit(1)
     
     # 크롤러 초기화
