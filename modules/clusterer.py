@@ -26,11 +26,11 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
         str: 출력 파일 경로
     """
     print("\n" + "="*70)
-    print("2️⃣ 이슈별 클러스터링 단계")
+    print("이슈별 클러스터링 단계")
     print("="*70)
     
     # 1. 데이터 로드
-    print(f"\n📄 JSONL 로드: {input_jsonl}")
+    print(f"\nJSONL 로드: {input_jsonl}")
     articles = []
     with open(input_jsonl, 'r', encoding='utf-8') as f:
         for line in f:
@@ -39,16 +39,16 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
                 articles.append(json.loads(line))
     
     if not articles:
-        print("❌ 기사가 없습니다.")
+        print("기사가 없습니다.")
         return output_jsonl
     
     df = pd.DataFrame(articles)
     n_samples = len(df)
-    print(f"✅ {n_samples}개 기사 로드")
+    print(f"{n_samples}개 기사 로드")
     
     # 2. 텍스트 전처리 및 벡터화
     print(f"\n>>> 텍스트 전처리 및 벡터화 중...")
-    print(f"  → {len(df)}개 기사 처리 중...")
+    print(f"  {len(df)}개 기사 처리 중...")
     
     # 제목 및 본문 전처리
     df['title'] = df['title'].fillna('').astype(str)
@@ -85,7 +85,7 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     # 두 벡터 결합 (단어 벡터에 더 높은 가중치)
     combined_vectors = hstack([word_vectors, word_vectors, char_vectors])
     
-    print(f"✅ 벡터화 완료. 차원: {combined_vectors.shape}")
+    print(f"벡터화 완료. 차원: {combined_vectors.shape}")
     
     # 3. UMAP 차원 축소
     print(f"\n>>> UMAP 차원 축소 중...")
@@ -111,7 +111,7 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     )
     
     reduced_vectors = reducer.fit_transform(dense_vectors)
-    print(f"✅ 차원 축소 완료. 차원: {reduced_vectors.shape}")
+    print(f"차원 축소 완료. 차원: {reduced_vectors.shape}")
     
     # 4. HDBSCAN 클러스터링
     print(f"\n>>> HDBSCAN 클러스터링 중...")
@@ -141,7 +141,7 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     num_issues = len(unique_clusters)
     noise_count = np.sum(cluster_labels == -1)
     
-    print(f"✅ 클러스터링 완료!")
+    print(f"클러스터링 완료!")
     print(f"   - 발견된 이슈 클러스터: {num_issues}개")
     print(f"   - 노이즈 포인트 (클러스터 없음): {noise_count}개 ({noise_count/len(df)*100:.1f}%)")
     print(f"   - 최소 클러스터 크기: {min_cluster_size}개")
@@ -162,14 +162,14 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
             df.loc[df['cluster_id'] == cluster_id, 'cluster_id'] = -1  # 원본 df에도 반영
     
     if low_quality_clusters:
-        print(f"  ⚠️ 일관성 낮은 클러스터 {len(low_quality_clusters)}개를 노이즈로 재분류했습니다.")
+        print(f"  일관성 낮은 클러스터 {len(low_quality_clusters)}개를 노이즈로 재분류했습니다.")
     
     # 재분류 후 클러스터 목록 업데이트
     clustered_df = clustered_df[clustered_df['cluster_id'] != -1]
     clustered_clusters = sorted([c for c in clustered_df['cluster_id'].unique()])
     num_issues = len(clustered_clusters)
     
-    print(f"✅ 최종 클러스터 수: {num_issues}개")
+    print(f"최종 클러스터 수: {num_issues}개")
     
     # 각 클러스터에 레이블 부여 (대표 제목 또는 본문 기반 키워드)
     cluster_labels_dict = {}
@@ -189,7 +189,7 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
     df['cluster_label'] = df['cluster_label'].fillna('노이즈')
     
     # 6. 결과 저장
-    print(f"\n💾 결과 저장: {output_jsonl}")
+    print(f"\n결과 저장: {output_jsonl}")
     with open(output_jsonl, 'w', encoding='utf-8') as f:
         for _, row in df.iterrows():
             article_dict = row.to_dict()
@@ -200,7 +200,7 @@ def cluster_news_articles(input_jsonl: str, output_jsonl: str):
             f.write(json.dumps(article_dict, ensure_ascii=False) + '\n')
     
     print("\n" + "="*70)
-    print(f"✅ 클러스터링 완료! 총 {num_issues}개 이슈 클러스터 생성")
+    print(f"클러스터링 완료! 총 {num_issues}개 이슈 클러스터 생성")
     print("="*70)
     
     return output_jsonl

@@ -20,7 +20,7 @@ class PoliticalNewsSummarizer:
             model_name: Ollama 모델 이름
             base_url: Ollama 서버 URL
         """
-        print(f"\n🤖 LLM 모델 초기화: {model_name}")
+        print(f"\nLLM 모델 초기화: {model_name}")
         self.llm = Ollama(model=model_name, base_url=base_url)
         self.model_name = model_name
         
@@ -71,10 +71,13 @@ class PoliticalNewsSummarizer:
         )
     
     def _group_by_cluster(self, df: pd.DataFrame) -> Dict:
-        """클러스터 및 정치성향별로 그룹화"""
+        """클러스터 및 정치성향별로 그룹화 (HDBSCAN 노이즈 클러스터 -1 은 제외)"""
         grouped = {}
         
         for cluster_id in df['cluster_id'].unique():
+            # 노이즈 클러스터(-1)는 같은 이슈가 아니므로 LLM 요약 대상에서 제외
+            if cluster_id is None or int(cluster_id) == -1:
+                continue
             cluster_df = df[df['cluster_id'] == cluster_id]
             
             cluster_info = {
@@ -151,7 +154,7 @@ class PoliticalNewsSummarizer:
             summary = self.llm.invoke(prompt)
             return summary.strip() if isinstance(summary, str) else summary.content.strip()
         except Exception as e:
-            print(f"⚠️ {perspective} 요약 생성 실패: {str(e)}")
+            print(f"{perspective} 요약 생성 실패: {str(e)}")
             return None
     
     def _summarize_overall(self, all_articles: List[Dict]) -> str:
@@ -169,7 +172,7 @@ class PoliticalNewsSummarizer:
             summary = self.llm.invoke(prompt)
             return summary.strip() if isinstance(summary, str) else summary.content.strip()
         except Exception as e:
-            print(f"⚠️ 전체 요약 생성 실패: {str(e)}")
+            print(f"전체 요약 생성 실패: {str(e)}")
             return None
     
     def _summarize_cluster(self, cluster_info: Dict) -> Dict:
@@ -210,26 +213,26 @@ class PoliticalNewsSummarizer:
             output_json: 요약 결과 JSON 파일
         """
         print("\n" + "="*70)
-        print("🚀 다관점 요약 시작")
+        print("다관점 요약 시작")
         print("="*70)
         
         # 1. 데이터 로드
-        print(f"\n📄 JSONL 로드: {input_jsonl}")
+        print(f"\nJSONL 로드: {input_jsonl}")
         articles = []
         with open(input_jsonl, 'r', encoding='utf-8') as f:
             for line in f:
                 articles.append(json.loads(line))
         
         df = pd.DataFrame(articles)
-        print(f"✅ {len(df)}개 기사 로드")
+        print(f"{len(df)}개 기사 로드")
         
         # 2. 클러스터별 그룹화
-        print(f"\n🔄 클러스터별 그룹화...")
+        print(f"\n클러스터별 그룹화...")
         grouped = self._group_by_cluster(df)
-        print(f"✅ {len(grouped)}개 클러스터")
+        print(f"{len(grouped)}개 클러스터")
         
         # 3. 각 클러스터 요약
-        print(f"\n📝 클러스터별 요약 생성 중...\n")
+        print(f"\n클러스터별 요약 생성 중...\n")
         all_summaries = {}
         
         for i, (cluster_id, cluster_info) in enumerate(grouped.items(), 1):
@@ -238,12 +241,12 @@ class PoliticalNewsSummarizer:
             all_summaries[str(cluster_id)] = summary
         
         # 4. 결과 저장
-        print(f"\n💾 결과 저장: {output_json}")
+        print(f"\n결과 저장: {output_json}")
         with open(output_json, 'w', encoding='utf-8') as f:
             json.dump(all_summaries, f, ensure_ascii=False, indent=2)
         
         print("\n" + "="*70)
-        print(f"✅ 요약 완료! 총 {len(all_summaries)}개 이슈")
+        print(f"요약 완료! 총 {len(all_summaries)}개 이슈")
         print("="*70)
         
         return all_summaries

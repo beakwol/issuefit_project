@@ -14,7 +14,6 @@ from collections import Counter
 # 페이지 설정
 st.set_page_config(
     page_title="IssueFit - 정치 뉴스 이슈 분석",
-    page_icon="🗞️",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -292,10 +291,10 @@ def load_classified_articles(file_path):
                     articles.append(json.loads(line))
         return pd.DataFrame(articles)
     except FileNotFoundError:
-        st.error(f"❌ 파일을 찾을 수 없습니다: {file_path}")
+        st.error(f"파일을 찾을 수 없습니다: {file_path}")
         return pd.DataFrame()
     except Exception as e:
-        st.error(f"❌ 파일 로드 실패: {str(e)}")
+        st.error(f"파일 로드 실패: {str(e)}")
         return pd.DataFrame()
 
 
@@ -305,10 +304,10 @@ def load_summaries(file_path):
         with open(file_path, 'r', encoding='utf-8') as f:
             return json.load(f)
     except FileNotFoundError:
-        st.warning(f"⚠️ 요약 파일을 찾을 수 없습니다: {file_path}")
+        st.warning(f"요약 파일을 찾을 수 없습니다: {file_path}")
         return {}
     except Exception as e:
-        st.error(f"❌ 요약 로드 실패: {str(e)}")
+        st.error(f"요약 로드 실패: {str(e)}")
         return {}
 
 
@@ -328,11 +327,11 @@ def main():
     """메인 앱"""
     
     # 헤더
-    st.markdown('<h1 class="main-header">🗞️ IssueFit</h1>', unsafe_allow_html=True)
+    st.markdown('<h1 class="main-header">IssueFit</h1>', unsafe_allow_html=True)
     st.markdown('<p class="subtitle-text" style="text-align: center; font-size: 1.2rem; margin-bottom: 2rem;">정치 뉴스 이슈 분석 및 다관점 요약 시스템 (DB 없는 버전)</p>', unsafe_allow_html=True)
     
     # 사이드바 - 파일 경로
-    st.sidebar.title("⚙️ 설정")
+    st.sidebar.title("설정")
     
     data_preset = st.sidebar.selectbox(
         "데이터 선택",
@@ -354,27 +353,24 @@ def main():
     summaries = load_summaries(summary_path)
     
     if df.empty:
-        st.warning("⚠️ 데이터를 로드할 수 없습니다. 파일 경로를 확인하세요.")
+        st.warning("데이터를 로드할 수 없습니다. 파일 경로를 확인하세요.")
         st.stop()
     
-    st.sidebar.success("✅ 데이터 로드 성공")
+    st.sidebar.success("데이터 로드 성공")
     
     # 통계
     stats = get_statistics(df)
     
     st.sidebar.markdown("---")
     if stats['total_articles'] < 20:
-        st.sidebar.caption("💡 기사가 적을 땐: 터미널에서 `python pipeline.py --all-sources` 실행")
+        st.sidebar.caption("기사가 적을 땐: 터미널에서 `python pipeline.py --all-sources` 실행")
     # 언론사별 기사 수
     if 'source' in df.columns and not df['source'].isna().all():
         src_counts = df['source'].value_counts()
-        with st.sidebar.expander("📰 언론사별 기사 수"):
+        with st.sidebar.expander("언론사별 기사 수"):
             for src, cnt in src_counts.items():
-                sub = df[df['source']==src]
-                stance = sub['media_stance'].iloc[0] if 'media_stance' in df.columns and len(sub) and pd.notna(sub['media_stance'].iloc[0]) else ''
-                badge = {'progressive':'🔴', 'moderate':'⚪', 'conservative':'🔵'}.get(stance, '')
-                st.caption(f"{badge} {str(src)}: {cnt}개")
-    st.sidebar.markdown("### 📊 전체 통계")
+                st.caption(f"{str(src)}: {cnt}개")
+    st.sidebar.markdown("### 전체 통계")
     st.sidebar.metric("총 이슈", f"{stats['total_issues']}개")
     st.sidebar.metric("총 기사", f"{stats['total_articles']:,}개")
     
@@ -385,7 +381,7 @@ def main():
     col3.metric("중립", stats['neutral'])
     
     # 메인 탭
-    tab1, tab2, tab3 = st.tabs(["🏠 이슈 목록", "📊 대시보드", "ℹ️ 정보"])
+    tab1, tab2, tab3 = st.tabs(["이슈 목록", "대시보드", "정보"])
     
     with tab1:
         show_issue_list(df, summaries)
@@ -400,13 +396,13 @@ def main():
 def show_issue_list(df, summaries):
     """이슈 목록 페이지"""
     
-    st.header("📰 최신 정치 이슈")
+    st.header("최신 정치 이슈")
     
     # 선택된 이슈 상세 - 먼저 표시 (스크롤 없이 바로 보이도록)
     if 'selected_issue' in st.session_state:
         show_issue_detail(df, summaries, st.session_state.selected_issue)
         st.markdown("---")
-        st.markdown("### 📋 다른 이슈")
+        st.markdown("### 다른 이슈")
     
     # 이슈별 집계 (노이즈 제외)
     df_valid = df[df['cluster_id'] >= 0]
@@ -425,7 +421,7 @@ def show_issue_list(df, summaries):
 **원인:** 모든 기사가 노이즈로 분류되었거나 데이터가 너무 적을 수 있습니다.
 
 **해결 방법:**
-1. **테스트 데이터 사용**: 왼쪽 사이드바에서 "데이터 선택" → **테스트 데이터** 를 선택하세요.
+1. **테스트 데이터 사용**: 왼쪽 사이드바에서 "데이터 선택" -> **테스트 데이터** 를 선택하세요.
 2. **파이프라인 재실행**: 더 많은 기사를 크롤링한 뒤 `python pipeline.py`를 실행하세요.
 3. **기사 수 확보**: 현재 기사 수가 적으면(예: 9개) 유사 주제가 2~3개 이상 있어야 클러스터가 형성됩니다.""")
         return
@@ -438,7 +434,7 @@ def show_issue_list(df, summaries):
     # 검색 및 필터
     col1, col2 = st.columns([3, 1])
     with col1:
-        search = st.text_input("🔍 이슈 검색", placeholder="키워드를 입력하세요...")
+        search = st.text_input("이슈 검색", placeholder="키워드를 입력하세요...")
     with col2:
         sort_by = st.selectbox("정렬", ["기사 수", "이슈 번호"])
     
@@ -479,7 +475,7 @@ def show_issue_list(df, summaries):
                     
                     # 이미 선택된 이슈는 "선택됨" 표시, 아니면 상세보기
                     is_selected = st.session_state.get('selected_issue') == int(issue['cluster_id'])
-                    btn_label = "✓ 선택됨" if is_selected else "상세보기"
+                    btn_label = "선택됨" if is_selected else "상세보기"
                     if st.button(btn_label, key=f"btn_{issue['cluster_id']}"):
                         if is_selected:
                             del st.session_state.selected_issue
@@ -506,10 +502,10 @@ def show_issue_detail(df, summaries, cluster_id):
     summary = summaries.get(str(cluster_id), {})
     
     # 상세 정보 모달
-    with st.expander(f"📋 {cluster_label} - 상세 정보", expanded=True):
+    with st.expander(f"{cluster_label} - 상세 정보", expanded=True):
         
         # 닫기 버튼
-        if st.button("❌ 닫기", key=f"close_{cluster_id}"):
+        if st.button("닫기", key=f"close_{cluster_id}"):
             del st.session_state.selected_issue
             st.rerun()
         
@@ -517,13 +513,13 @@ def show_issue_detail(df, summaries, cluster_id):
         
         # 관점별 요약
         if summary:
-            st.markdown("### 📝 다관점 요약")
+            st.markdown("### 다관점 요약")
             
             summaries_dict = summary.get('summaries', {})
             
             # 전체 요약
             if summaries_dict.get('overall'):
-                st.markdown(f'<div class="summary-box summary-overall"><strong>🌐 전체 요약</strong><br>{summaries_dict["overall"]}</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="summary-box summary-overall"><strong>전체 요약</strong><br>{summaries_dict["overall"]}</div>', unsafe_allow_html=True)
             
             # 3단 레이아웃
             col1, col2, col3 = st.columns(3)
@@ -531,26 +527,26 @@ def show_issue_detail(df, summaries, cluster_id):
             with col1:
                 progressive_summary = summaries_dict.get('progressive')
                 if progressive_summary and progressive_summary is not None:
-                    st.markdown(f'<div class="summary-box summary-progressive"><strong>🔴 진보 관점</strong><br>{progressive_summary}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="summary-box summary-progressive"><strong>진보 관점</strong><br>{progressive_summary}</div>', unsafe_allow_html=True)
                 else:
                     st.info("진보 관점 요약 없음")
             
             with col2:
                 conservative_summary = summaries_dict.get('conservative')
                 if conservative_summary and conservative_summary is not None:
-                    st.markdown(f'<div class="summary-box summary-conservative"><strong>🔵 보수 관점</strong><br>{conservative_summary}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="summary-box summary-conservative"><strong>보수 관점</strong><br>{conservative_summary}</div>', unsafe_allow_html=True)
                 else:
                     st.info("보수 관점 요약 없음")
             
             with col3:
                 neutral_summary = summaries_dict.get('neutral')
                 if neutral_summary and neutral_summary is not None:
-                    st.markdown(f'<div class="summary-box summary-neutral"><strong>⚪ 중립 관점</strong><br>{neutral_summary}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="summary-box summary-neutral"><strong>중립 관점</strong><br>{neutral_summary}</div>', unsafe_allow_html=True)
                 else:
                     st.info("중립 관점 요약 없음")
         
         # 기사 목록
-        st.markdown("### 📰 관련 기사")
+        st.markdown("### 관련 기사")
         
         # 성향 필터
         stance_filter = st.multiselect(
@@ -582,16 +578,16 @@ def show_issue_detail(df, summaries, cluster_id):
                 if pd.notna(article.get('thumbnail')) and article['thumbnail']:
                     thumbnail_html = f'<img src="{article["thumbnail"]}" class="article-thumbnail" />'
                 else:
-                    thumbnail_html = '<div class="article-thumbnail-placeholder">🗞️</div>'
+                    thumbnail_html = '<div class="article-thumbnail-placeholder"></div>'
                 
                 # URL 처리
                 article_url = article.get('url', '')
-                url_link = f'<a href="{article_url}" target="_blank" class="article-link">원문 보기 →</a>' if article_url else ''
+                url_link = f'<a href="{article_url}" target="_blank" class="article-link">원문 보기</a>' if article_url else ''
                 
                 # 발행일 처리 (published_at 또는 pubDate)
                 published_date = article.get('published_at') or article.get('pubDate', '')
                 if published_date:
-                    date_display = f'<span style="color: #aaaaaa;">📅 {published_date}</span>'
+                    date_display = f'<span style="color: #aaaaaa;">{published_date}</span>'
                 else:
                     date_display = ''
                 
@@ -623,7 +619,7 @@ def show_issue_detail(df, summaries, cluster_id):
 def show_dashboard(df, stats):
     """대시보드 페이지"""
     
-    st.header("📊 통계 대시보드")
+    st.header("통계 대시보드")
     
     # KPI 카드
     col1, col2, col3, col4 = st.columns(4)
@@ -639,7 +635,7 @@ def show_dashboard(df, stats):
     
     with col1:
         # 성향별 분포 파이 차트
-        st.subheader("🎯 성향별 기사 분포")
+        st.subheader("성향별 기사 분포")
         
         stance_data = pd.DataFrame({
             '성향': ['진보', '보수', '중립'],
@@ -660,7 +656,7 @@ def show_dashboard(df, stats):
     
     with col2:
         # 이슈별 기사 수 막대 차트
-        st.subheader("📈 이슈별 기사 수")
+        st.subheader("이슈별 기사 수")
         
         issue_counts = df.groupby('cluster_label').size().reset_index(name='count')
         top_issues = issue_counts.nlargest(10, 'count')
@@ -681,36 +677,36 @@ def show_dashboard(df, stats):
 def show_info():
     """정보 페이지"""
     
-    st.header("ℹ️ IssueFit 소개")
+    st.header("IssueFit 소개")
     
     st.markdown("""
-    ### 📋 프로젝트 개요
+    ### 프로젝트 개요
     
     **IssueFit**은 대량의 정치 뉴스를 자동으로 분석하여 이슈별로 분류하고, 
     각 이슈에 대한 다관점 요약을 제공하는 AI 기반 뉴스 분석 시스템입니다.
     
-    ### 🎯 주요 기능
+    ### 주요 기능
     
     1. **이슈 클러스터링**: 유사한 주제의 뉴스를 자동으로 그룹화
     2. **정치 성향 분류**: BERT + TextCNN으로 진보/보수/중립 분류
     3. **다관점 요약**: Ollama LLM으로 각 성향별 + 전체 요약
     
-    ### 💾 DB 없는 버전
+    ### DB 없는 버전
     
     이 버전은 **SQLite DB 없이 JSONL 파일을 직접 읽어서 표시**합니다.
     
-    - ✅ 간단한 구조
-    - ✅ 빠른 시작
-    - ✅ 파일 하나만 관리
+    - 간단한 구조
+    - 빠른 시작
+    - 파일 하나만 관리
     
-    ### 📁 필요한 파일
+    ### 필요한 파일
     
     - `data/classified.jsonl` - 분류된 기사
     - `data/summaries.json` - 요약 결과
     
     ---
     
-    **IssueFit v1.0 (DB 없는 버전)** | Made with ❤️
+    **IssueFit v1.0 (DB 없는 버전)**
     """)
 
 

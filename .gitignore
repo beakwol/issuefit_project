@@ -91,3 +91,7 @@ logs/
 # Streamlit
 .streamlit/secrets.toml
 
+# 검증 자료 전달용 패키지 - 무거운 모델 가중치 및 압축 파일 제외 (GitHub 100MB 제한)
+validation_package/**/*.safetensors
+*.zip
+

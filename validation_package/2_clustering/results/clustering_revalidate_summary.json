@@ -1,0 +1,238 @@
+{
+  "baseline": {
+    "avg_clusters": 0.6153846153846154,
+    "avg_noise": 0.8689268352676758,
+    "avg_sil": 0.8601542313893636,
+    "n_days": 13,
+    "n_sil_days": 3,
+    "big_days_n": 7,
+    "big_avg_clusters": 1.0,
+    "big_avg_noise_pct": 82.80069797828263,
+    "big_avg_sil": 0.8601542313893636,
+    "big_n_sil_days": 3,
+    "rows": [
+      {
+        "day": "2026-07-03",
+        "n_articles": 10,
+        "min_cluster_size": 4,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-10",
+        "n_articles": 4,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-13",
+        "n_articles": 6,
+        "min_cluster_size": 3,
+        "n_clusters": 1,
+        "noise_ratio": 0.5,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-15",
+        "n_articles": 4,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-16",
+        "n_articles": 5,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-21",
+        "n_articles": 6,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-22",
+        "n_articles": 79,
+        "min_cluster_size": 7,
+        "n_clusters": 2,
+        "noise_ratio": 0.4810126582278481,
+        "silhouette": 0.8945659399032593
+      },
+      {
+        "day": "2026-07-23",
+        "n_articles": 239,
+        "min_cluster_size": 23,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-24",
+        "n_articles": 185,
+        "min_cluster_size": 18,
+        "n_clusters": 2,
+        "noise_ratio": 0.7783783783783784,
+        "silhouette": 0.8716567158699036
+      },
+      {
+        "day": "2026-07-25",
+        "n_articles": 176,
+        "min_cluster_size": 17,
+        "n_clusters": 2,
+        "noise_ratio": 0.6534090909090909,
+        "silhouette": 0.814240038394928
+      },
+      {
+        "day": "2026-07-26",
+        "n_articles": 192,
+        "min_cluster_size": 19,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-27",
+        "n_articles": 181,
+        "min_cluster_size": 18,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-28",
+        "n_articles": 197,
+        "min_cluster_size": 19,
+        "n_clusters": 1,
+        "noise_ratio": 0.883248730964467,
+        "silhouette": null
+      }
+    ]
+  },
+  "adjusted": {
+    "avg_clusters": 6.0,
+    "avg_noise": 0.5547612774008661,
+    "avg_sil": 0.6857811297689166,
+    "n_days": 13,
+    "n_sil_days": 7,
+    "big_days_n": 7,
+    "big_avg_clusters": 10.857142857142858,
+    "big_avg_noise_pct": 31.598522945875153,
+    "big_avg_sil": 0.6857811297689166,
+    "big_n_sil_days": 7,
+    "rows": [
+      {
+        "day": "2026-07-03",
+        "n_articles": 10,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-10",
+        "n_articles": 4,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-13",
+        "n_articles": 6,
+        "min_cluster_size": 3,
+        "n_clusters": 1,
+        "noise_ratio": 0.5,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-15",
+        "n_articles": 4,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-16",
+        "n_articles": 5,
+        "min_cluster_size": 3,
+        "n_clusters": 0,
+        "noise_ratio": 1.0,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-21",
+        "n_articles": 6,
+        "min_cluster_size": 3,
+        "n_clusters": 1,
+        "noise_ratio": 0.5,
+        "silhouette": null
+      },
+      {
+        "day": "2026-07-22",
+        "n_articles": 79,
+        "min_cluster_size": 3,
+        "n_clusters": 5,
+        "noise_ratio": 0.24050632911392406,
+        "silhouette": 0.7035483121871948
+      },
+      {
+        "day": "2026-07-23",
+        "n_articles": 239,
+        "min_cluster_size": 7,
+        "n_clusters": 10,
+        "noise_ratio": 0.3891213389121339,
+        "silhouette": 0.6921977996826172
+      },
+      {
+        "day": "2026-07-24",
+        "n_articles": 185,
+        "min_cluster_size": 5,
+        "n_clusters": 13,
+        "noise_ratio": 0.24324324324324326,
+        "silhouette": 0.685408890247345
+      },
+      {
+        "day": "2026-07-25",
+        "n_articles": 176,
+        "min_cluster_size": 5,
+        "n_clusters": 13,
+        "noise_ratio": 0.2159090909090909,
+        "silhouette": 0.5712233185768127
+      },
+      {
+        "day": "2026-07-26",
+        "n_articles": 192,
+        "min_cluster_size": 5,
+        "n_clusters": 14,
+        "noise_ratio": 0.21875,
+        "silhouette": 0.6608560085296631
+      },
+      {
+        "day": "2026-07-27",
+        "n_articles": 181,
+        "min_cluster_size": 5,
+        "n_clusters": 10,
+        "noise_ratio": 0.44751381215469616,
+        "silhouette": 0.7686173915863037
+      },
+      {
+        "day": "2026-07-28",
+        "n_articles": 197,
+        "min_cluster_size": 5,
+        "n_clusters": 11,
+        "noise_ratio": 0.45685279187817257,
+        "silhouette": 0.7186161875724792
+      }
+    ]
+  }
+}

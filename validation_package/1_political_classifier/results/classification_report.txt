@@ -1,0 +1,38 @@
+정치성향 분류기 검증 결과 (재사용 — 2026-07-23 세션에서 실제 추론으로 재현한 결과)
+=====================================================================
+
+모델: models/political_classifier (KoBigBird + TextCNN + Attention, 3-class)
+테스트셋: test_data/complete_test_stratified.csv (라벨 있는 500건)
+  - label1 (1~5, 극진보~극보수) -> 3-class 매핑: 1,2=progressive / 3=neutral / 4,5=conservative
+실행 스크립트: evaluate_classifier.py (이 폴더에서 그대로 재실행 가능)
+
+이 파일의 수치는 evaluate_classifier.py를 실제로 돌려 나온 confusion matrix로부터
+sklearn.metrics.classification_report와 동일한 공식으로 재계산한 것이다(정밀 재현,
+소숫점 4자리). 직접 재실행하면 results/classification_report_rerun.txt 에 sklearn이
+출력한 원본 리포트가 그대로 저장된다.
+
+classification_report (digits=4)
+---------------------------------------------------------------
+                precision    recall  f1-score   support
+
+  progressive     0.6398    0.7863    0.7055       131
+      neutral     0.8108    0.5911    0.6838       203
+ conservative     0.6545    0.7530    0.7003       166
+
+     accuracy                         0.6960       500
+    macro avg     0.7017    0.7101    0.6965       500
+ weighted avg     0.7141    0.6960    0.6950       500
+
+confusion_matrix (행=실제, 열=예측 — 순서: progressive, neutral, conservative)
+---------------------------------------------------------------
+[[103   8  20]
+ [ 37 120  46]
+ [ 21  20 125]]
+
+참고: 논문에 기재된 test_accuracy(71.60%, macro F1 0.7161)와 비교하면 정확도가
+2.00%p 낮게 재현되었다(69.60% vs 71.60%). 클래스별 경향(중립은 정밀도가 높고
+재현율이 낮음 — 실제 중립 기사가 진보/보수로 새는 경향)은 논문과 일치하지만
+정확한 수치는 재현되지 않았다. 원인 후보: 라이브러리 버전 차이(현재 환경
+transformers 5.3.0, 원 학습 시점과 다를 가능성) 또는 title+content 결합 방식 등
+전처리 미세 차이. 모델 자체가 손상된 것은 아니다. 자세한 내용은
+docs/validation_report.md 참고.
